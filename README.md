@@ -68,6 +68,7 @@ This is the only thing the app uses the network for. The projector cannot be tur
 | --- | --- |
 | "Not found" under the title | Turn that screen on. If it is on, pick it again in Settings |
 | A TV refused to turn on | Set **Control by mobile apps** to **Enabled** on that TV |
+| A TV shows the Roku home screen after starting | Start switches it back for the first minute. To avoid it, set the TV to turn on to the PC's HDMI input in its **Settings > System > Power** |
 | Screens are mixed up | Turn on both TVs and the projector, then use **Repair Layout** in Settings |
 | Hotkey does nothing | Another program uses it. Choose a different one in Settings |
 | A program does not move to its screen | It may run as administrator, which stops other programs from moving it |

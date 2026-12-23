@@ -67,7 +67,8 @@ public static class TvPower
         && await GetInfoAsync($"{address}:{Port}") is { IsTv: true } tv ? tv : null;
 
     /// <param name="hdmi">HDMI input to show once the TV is on, or 0 to leave it alone.</param>
-    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime, int hdmi = 0)
+    /// <param name="holdTime">How long to keep a TV that was just turned on at that input, in the background.</param>
+    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime, int hdmi = 0, TimeSpan holdTime = default)
     {
         var info = await LocateAsync(tv, wakeTime);
         PowerResult result;
@@ -81,7 +82,11 @@ public static class TvPower
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { result = PowerResult.NotFound; }
         }
-        if (hdmi > 0 && result is (PowerResult.AlreadyOn or PowerResult.TurnedOn)) result = await ShowInputAsync(info!.Address, hdmi, result);
+        if (hdmi > 0 && result is (PowerResult.AlreadyOn or PowerResult.TurnedOn))
+        {
+            if (result == PowerResult.TurnedOn && holdTime > TimeSpan.Zero) _ = HoldInputAsync(tv.Name, info!.Address, hdmi, holdTime, TimeSpan.FromSeconds(2));
+            result = await ShowInputAsync(info!.Address, hdmi, result);
+        }
         Log.Write($"TV power: {tv.Name} -> {result}");
         return result;
     }
@@ -102,6 +107,39 @@ public static class TvPower
             await Task.Delay(1500);
         }
         return PowerResult.WrongInput;
+    }
+
+    /// <summary>
+    /// A TV that is waking up first reports the input it had when it was turned off, and only then opens its home
+    /// screen. So the input is watched for a while and put back when it changes. Stops if the TV is turned off, since
+    /// an input command could turn it on again. Returns how often the input was put back.
+    /// </summary>
+    public static async Task<int> HoldInputAsync(string name, string address, int hdmi, TimeSpan time, TimeSpan interval)
+    {
+        int corrections = 0;
+        bool wasOn = false;
+        var end = DateTime.UtcNow + time;
+        while (DateTime.UtcNow < end)
+        {
+            await Task.Delay(interval);
+            try
+            {
+                if (await GetInfoAsync(address) is not { } info) continue; // still starting
+                if (!info.IsOn)
+                {
+                    if (wasOn) break;
+                    continue;
+                }
+                wasOn = true;
+                string active = await Http.GetStringAsync($"http://{address}/query/active-app");
+                if (active.Contains($"\"tvinput.hdmi{hdmi}\"", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!await PressAsync(address, $"InputHDMI{hdmi}")) break;
+                corrections++;
+                Log.Write($"TV input: {name} left HDMI {hdmi} while starting, switched it back");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        }
+        return corrections;
     }
 
     private static async Task<bool> PressAsync(string address, string key)

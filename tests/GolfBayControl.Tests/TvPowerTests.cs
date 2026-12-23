@@ -17,11 +17,13 @@ public class TvPowerTests
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         public List<string> Requests { get; } = [];
-        public string Input { get; set; } = "home";
+        public volatile string Input = "home";
+        public volatile string Info = "";
         public string Address => _listener.LocalEndpoint.ToString()!;
 
         public FakeTv(string info, string powerStatus)
         {
+            Info = info;
             _listener.Start();
             _ = Task.Run(async () =>
             {
@@ -36,7 +38,7 @@ public class TvPowerTests
                         lock (Requests) Requests.Add(line);
                         bool post = line.StartsWith("POST");
                         if (post && line.Contains("/keypress/InputHDMI")) Input = "tvinput.hdmi" + line.Split("InputHDMI")[1][0];
-                        string body = post ? "" : line.Contains("active-app") ? $"<active-app><app id=\"{Input}\"/></active-app>" : info;
+                        string body = post ? "" : line.Contains("active-app") ? $"<active-app><app id=\"{Input}\"/></active-app>" : Info;
                         await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(
                             $"HTTP/1.1 {(post ? powerStatus : "200 OK")}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
                     }
@@ -70,6 +72,31 @@ public class TvPowerTests
         Assert.Equal(expected, await TvPower.TurnOnAsync(new PowerTv { Serial = "S1", Address = tv.Address }, TimeSpan.Zero, hdmi: 1));
         Assert.Equal("tvinput.hdmi1", tv.Input);
         Assert.Equal(switched, tv.Requests.Any(r => r.Contains("InputHDMI1")));
+    }
+
+    /// <summary>The real fault: the TV says HDMI 1 at first, then opens its home screen.</summary>
+    [Fact]
+    public async Task PutsInputBackWhenTvOpensHomeScreen()
+    {
+        using var tv = new FakeTv(TvPowerTests.Info("PowerOn"), "200 OK") { Input = "tvinput.hdmi1" };
+        var hold = TvPower.HoldInputAsync("Bay TV", tv.Address, 1, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(50));
+        await Task.Delay(400);
+        Assert.DoesNotContain(tv.Requests.ToArray(), r => r.StartsWith("POST"));
+        tv.Input = "562859";
+        Assert.Equal(1, await hold);
+        Assert.Equal("tvinput.hdmi1", tv.Input);
+    }
+
+    [Fact]
+    public async Task LeavesTvAloneOnceTurnedOff()
+    {
+        using var tv = new FakeTv(TvPowerTests.Info("PowerOn"), "200 OK") { Input = "tvinput.hdmi1" };
+        var hold = TvPower.HoldInputAsync("Bay TV", tv.Address, 1, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(50));
+        await Task.Delay(400);
+        tv.Info = TvPowerTests.Info("Ready");
+        tv.Input = "home";
+        Assert.Equal(0, await hold.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.DoesNotContain(tv.Requests.ToArray(), r => r.StartsWith("POST"));
     }
 
     [Fact]

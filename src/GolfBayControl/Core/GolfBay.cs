@@ -13,6 +13,7 @@ public sealed class GolfBay(AppSettings settings)
     private static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(45);
 
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan InputHold = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim _switching = new(1, 1);
     private CancellationTokenSource? _placement;
@@ -88,7 +89,7 @@ public sealed class GolfBay(AppSettings settings)
         try
         {
             if (Settings.PowerTvs.Count > 0) status("Turning on the TVs...");
-            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10), Settings.TvInput)));
+            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10), Settings.TvInput, InputHold)));
             note = PowerNote(results);
             await WaitForScreensAsync(justTurnedOn: results.Any(r => r is PowerResult.TurnedOn or PowerResult.InputSwitched or PowerResult.WrongInput), status);
 
