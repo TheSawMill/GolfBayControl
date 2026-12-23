@@ -37,6 +37,13 @@ public sealed class InstallerTests : IDisposable
 
     private string Link(string dir) => Path.Combine(_root, dir, "Golf Bay Control.lnk");
 
+    private static (string Target, string Arguments) ReadLink(string path)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)!)!;
+        dynamic link = shell.CreateShortcut(path);
+        return ((string)link.TargetPath, (string)link.Arguments);
+    }
+
     [Fact]
     public async Task InstallsUpgradesAndUninstalls()
     {
@@ -50,6 +57,7 @@ public sealed class InstallerTests : IDisposable
         Assert.Equal(3_000_000, new FileInfo(_installer.ExePath).Length);
         Assert.False(File.Exists(prototype));
         Assert.True(File.Exists(Link("desktop")) && File.Exists(Link("menu")) && File.Exists(Link("startup")));
+        Assert.Equal((_installer.ExePath, ""), ReadLink(Link("startup"))); // opens the window, not hidden
         Assert.Equal(progress.Values.Order(), progress.Values);
         Assert.Equal(1f, progress.Values[^1]);
         using (var key = Registry.CurrentUser.OpenSubKey(_installer.RegistryKey))

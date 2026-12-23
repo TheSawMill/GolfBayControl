@@ -29,7 +29,7 @@ public sealed class SetupForm : DarkForm
         _title = AddLabel("", x, 40, w, 40, 19, true);
         _text = AddLabel("", x, 84, w, 90, 10.5f, color: Theme.Muted, align: ContentAlignment.TopLeft);
         _desktop = AddCheck("Create a desktop shortcut", 190);
-        _startup = AddCheck("Start with Windows", 222);
+        _startup = AddCheck("Open when Windows starts", 222);
         _step = AddLabel("", x, 190, w - 60, 26, color: Theme.Text);
         _percent = AddLabel("", x + w - 60, 190, 60, 26, 10.5f, true, Theme.Accent, ContentAlignment.MiddleRight);
         _bar = Add(new SmoothProgress { AccessibleName = "Progress" }, x, 224, w, 14);

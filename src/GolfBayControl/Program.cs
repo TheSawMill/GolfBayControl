@@ -25,10 +25,10 @@ internal static class Program
         else if (Has("--install") || Path.GetFileName(Environment.ProcessPath ?? "").Contains("setup", StringComparison.OrdinalIgnoreCase))
             Application.Run(new SetupForm(new Installer(), uninstall: false));
         else
-            RunApp(startHidden: Has("--tray"));
+            RunApp();
     }
 
-    private static void RunApp(bool startHidden)
+    private static void RunApp()
     {
         using var mutex = new Mutex(true, InstanceMutex, out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignal);
@@ -45,7 +45,7 @@ internal static class Program
             Log.Write("First-time screen detection failed: " + ex.Message);
         }
 
-        using var form = new MainForm(new GolfBay(settings), startHidden);
+        using var form = new MainForm(new GolfBay(settings));
         var showWait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => Post(form.ShowMain), null, -1, false);
         var exitWait = ThreadPool.RegisterWaitForSingleObject(exit, (_, _) => Post(form.ExitApp), null, -1, false);
         Application.Run(form);

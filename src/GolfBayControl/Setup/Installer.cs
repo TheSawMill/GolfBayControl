@@ -46,9 +46,9 @@ public sealed class Installer
         foreach (string name in PrototypeFiles) TryDelete(Path.Combine(InstallDir, name));
 
         progress.Report(new(.86f, "Creating shortcuts"));
-        CreateShortcut(Path.Combine(StartMenuDir, LinkName), "");
-        SetShortcut(options.DesktopShortcut, Path.Combine(DesktopDir, LinkName), "");
-        SetShortcut(options.StartWithWindows, Path.Combine(StartupDir, LinkName), "--tray");
+        CreateShortcut(Path.Combine(StartMenuDir, LinkName));
+        SetShortcut(options.DesktopShortcut, Path.Combine(DesktopDir, LinkName));
+        SetShortcut(options.StartWithWindows, Path.Combine(StartupDir, LinkName));
 
         progress.Report(new(.95f, "Registering with Windows"));
         using (var key = Registry.CurrentUser.CreateSubKey(RegistryKey))
@@ -152,13 +152,13 @@ public sealed class Installer
         }
     }
 
-    private void SetShortcut(bool wanted, string path, string arguments)
+    private void SetShortcut(bool wanted, string path)
     {
-        if (wanted) CreateShortcut(path, arguments);
+        if (wanted) CreateShortcut(path);
         else TryDelete(path);
     }
 
-    private void CreateShortcut(string path, string arguments)
+    private void CreateShortcut(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var type = Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)!;
@@ -167,7 +167,7 @@ public sealed class Installer
         {
             dynamic link = shell.CreateShortcut(path);
             link.TargetPath = ExePath;
-            link.Arguments = arguments;
+            link.Arguments = ""; // clears "--tray" left by 1.0.0, which started hidden
             link.WorkingDirectory = InstallDir;
             link.IconLocation = ExePath + ",0";
             link.Description = AppName;

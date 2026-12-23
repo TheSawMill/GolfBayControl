@@ -12,12 +12,11 @@ public sealed class MainForm : DarkForm
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _traySwap;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 700 };
-    private bool _startHidden, _exiting, _toldAboutTray;
+    private bool _exiting, _toldAboutTray;
 
-    public MainForm(GolfBay bay, bool startHidden = false) : base("Golf Bay Control", 760, 604)
+    public MainForm(GolfBay bay) : base("Golf Bay Control", 760, 604)
     {
         _bay = bay;
-        _startHidden = startHidden;
 
         Add(new LogoBox(), 24, 16, 60, 60);
         AddLabel("Golf Bay Control", 98, 16, 440, 34, 19, true);
@@ -58,20 +57,6 @@ public sealed class MainForm : DarkForm
         base.OnLoad(e);
         _tray.Visible = true;
         RefreshScreens();
-    }
-
-    protected override void SetVisibleCore(bool value)
-    {
-        // At Windows start-up only the tray icon appears, but the window handle must exist for the hotkey.
-        if (_startHidden && value)
-        {
-            _startHidden = false;
-            if (!IsHandleCreated) CreateHandle();
-            _tray.Visible = true;
-            RefreshScreens();
-            value = false;
-        }
-        base.SetVisibleCore(value);
     }
 
     protected override void OnHandleCreated(EventArgs e)
