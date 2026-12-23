@@ -63,6 +63,17 @@ public class TvPowerTests
     }
 
     [Theory]
+    [InlineData("PowerOn", "200 OK", true, true)]
+    [InlineData("PowerOn", "403 Forbidden", false, true)]
+    [InlineData("Ready", "200 OK", true, false)] // already off: a key press could wake it
+    public async Task TurnsOffOnlyWhatIsOn(string power, string reply, bool expected, bool asked)
+    {
+        using var tv = new FakeTv(Info(power), reply);
+        Assert.Equal(expected, await TvPower.TurnOffAsync(new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address }));
+        Assert.Equal(asked, tv.Requests.Any(r => r.StartsWith("POST /keypress/PowerOff ")));
+    }
+
+    [Theory]
     [InlineData("PowerOn", "home", PowerResult.InputSwitched, true)]
     [InlineData("PowerOn", "tvinput.hdmi1", PowerResult.AlreadyOn, false)] // already right: not touched
     [InlineData("Ready", "tvinput.hdmi2", PowerResult.TurnedOn, true)]
@@ -118,6 +129,23 @@ public class TvPowerTests
         Assert.Equal([0xFF, 0xAA, 0xBB], packet[5..8]);
         Assert.Null(TvPower.WakePacket(""));
         Assert.Null(TvPower.WakePacket("zz:bb:cc:dd:ee:ff"));
+    }
+
+    [Theory]
+    [InlineData("P\r", true)]
+    [InlineData("F\r", false)]
+    [InlineData("INFO51\rP\r", true)]
+    [InlineData("INFO51\r", null)]
+    [InlineData("P", null)] // not complete yet
+    [InlineData("", null)]
+    public void ReadsProjectorReplies(string received, bool? expected) => Assert.Equal(expected, ProjectorPower.ParseReply(received));
+
+    [Fact]
+    public void RemembersTheProjector()
+    {
+        var copy = new AppSettings { PowerProjector = new() { Name = "P1", Address = 0xDD0011223344, RandomAddress = true } }.Clone().PowerProjector!;
+        Assert.Equal(("P1", 0xDD0011223344UL, true), (copy.Name, copy.Address, copy.RandomAddress));
+        Assert.Null(new AppSettings().Clone().PowerProjector);
     }
 
     [Fact]

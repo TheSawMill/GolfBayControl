@@ -33,10 +33,11 @@ public sealed class SettingsForm : DarkForm
             (_left.SelectedIndex, _right.SelectedIndex) = (_right.SelectedIndex, _left.SelectedIndex), 9.5f);
         AddButton("Repair Layout", Theme.PanelLight, 490, 226, 166, 36, Repair, 9.5f);
 
-        AddLabel("TV power", 24, 284, 400, 30, 14, true);
-        _power = AddLabel("", 24, 320, 456, 28, color: Theme.Muted);
+        AddLabel("Power", 24, 280, 400, 30, 14, true);
+        _power = AddLabel("", 24, 310, 290, 48, 9.5f, color: Theme.Muted);
         _power.AutoEllipsis = true;
-        AddButton("Choose TVs", Theme.PanelLight, 490, 316, 166, 36, ChooseTvs, 9.5f);
+        AddButton("Choose TVs", Theme.PanelLight, 320, 316, 160, 36, ChooseTvs, 9.5f);
+        AddButton("Choose Projector", Theme.PanelLight, 490, 316, 166, 36, ChooseProjector, 9.5f);
         ShowPower();
 
         AddLabel("Hotkeys", 24, 364, 120, 30, 14, true);
@@ -108,9 +109,19 @@ public sealed class SettingsForm : DarkForm
         ActiveControl = null;
     }
 
-    private void ShowPower() => _power.Text = _edit.PowerTvs.Count == 0
-        ? "Start Golf Bay does not turn on any TVs."
-        : "Start Golf Bay turns on: " + string.Join(", ", _edit.PowerTvs.Select(t => t.Name)) + (_edit.TvInput > 0 ? $" (HDMI {_edit.TvInput})" : "");
+    private void ShowPower()
+    {
+        var names = _edit.PowerTvs.Select(t => t.Name).Concat(_edit.PowerProjector is null ? [] : ["projector"]).ToList();
+        _power.Text = names.Count == 0 ? "No screens are turned on or off." : "Turned on and off: " + string.Join(", ", names);
+    }
+
+    private void ChooseProjector()
+    {
+        using var form = new ProjectorPowerForm(_edit.PowerProjector);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+        _edit.PowerProjector = form.Selected;
+        ShowPower();
+    }
 
     private void ChooseTvs()
     {

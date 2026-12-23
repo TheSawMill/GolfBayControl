@@ -13,11 +13,13 @@ public sealed class GolfBay(AppSettings settings)
     private static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(45);
 
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(45);
+    /// <summary>A projector that was just turned on needs about a minute before the PC sees it.</summary>
+    private static readonly TimeSpan ProjectorWait = TimeSpan.FromSeconds(100);
     private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan InputHold = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim _switching = new(1, 1);
-    private CancellationTokenSource? _placement, _settling;
+    private CancellationTokenSource? _placement, _settling, _screensOff;
     private TvSide _lastSingle = TvSide.Left;
 
     public AppSettings Settings { get; private set; } = settings;
@@ -104,10 +106,15 @@ public sealed class GolfBay(AppSettings settings)
         string note = "";
         try
         {
-            if (Settings.PowerTvs.Count > 0) status("Turning on the TVs...");
+            _screensOff?.Cancel();
+            if (Settings.PowerTvs.Count > 0 || Settings.PowerProjector is not null) status("Turning on the screens...");
+            var projector = TurnOnProjectorAsync();
             var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10), Settings.TvInput, InputHold)));
-            note = PowerNote(results);
-            await WaitForScreensAsync(justTurnedOn: results.Any(r => r is PowerResult.TurnedOn or PowerResult.InputSwitched or PowerResult.WrongInput), status);
+            var projectorResult = await projector;
+            note = string.Join(" ", new[] { PowerNote(results), ProjectorNote(projectorResult) }.Where(n => n != ""));
+            bool projectorStarting = projectorResult == ProjectorResult.Accepted;
+            await WaitForScreensAsync(justTurnedOn: projectorStarting || results.Any(r => r is PowerResult.TurnedOn or PowerResult.InputSwitched or PowerResult.WrongInput),
+                projectorStarting ? ProjectorWait : ScreenWait, status);
 
             status("Starting ProTee Labs and GSPro...");
             await Task.Run(() =>
@@ -128,6 +135,31 @@ public sealed class GolfBay(AppSettings settings)
         return note;
     }
 
+    /// <summary>Null if there is nothing to do: no projector chosen, or it is on already.</summary>
+    private async Task<ProjectorResult?> TurnOnProjectorAsync()
+    {
+        if (Settings.PowerProjector is not { } projector || await Task.Run(() => GetScreens().Projector) is not null) return null;
+        return await ProjectorPower.SwitchAsync(projector, on: true, TimeSpan.FromSeconds(45));
+    }
+
+    /// <summary>Turns off the chosen TVs and projector in the background. Starting the bay again cancels what is not done yet.</summary>
+    public Task TurnOffScreens()
+    {
+        _screensOff?.Cancel();
+        var token = (_screensOff = new CancellationTokenSource()).Token;
+        var tasks = Settings.PowerTvs.Select(tv => Task.Run(() => TvPower.TurnOffAsync(tv, token))).ToList<Task>();
+        if (Settings.PowerProjector is { } projector)
+            tasks.Add(Task.Run(() => ProjectorPower.SwitchAsync(projector, on: false, TimeSpan.FromSeconds(45), token)));
+        return Task.WhenAll(tasks);
+    }
+
+    public static string ProjectorNote(ProjectorResult? result) => result switch
+    {
+        ProjectorResult.NotFound => "The projector did not answer over Bluetooth. Use its remote.",
+        ProjectorResult.Refused => "The projector refused to turn on. It may still be cooling down.",
+        _ => ""
+    };
+
     public static string PowerNote(IReadOnlyCollection<PowerResult> results)
     {
         static string Tvs(int n) => n == 1 ? "A TV" : $"{n} TVs";
@@ -142,12 +174,12 @@ public sealed class GolfBay(AppSettings settings)
     /// Gives screens time to appear, whether the app or a person turned them on. A TV that was just turned on can
     /// drop off and return, so the list must also hold still for a moment.
     /// </summary>
-    private async Task WaitForScreensAsync(bool justTurnedOn, Action<string> status)
+    private async Task WaitForScreensAsync(bool justTurnedOn, TimeSpan limit, Action<string> status)
     {
         var start = DateTime.UtcNow;
         var steadySince = start;
         string last = "";
-        while (DateTime.UtcNow - start < ScreenWait)
+        while (DateTime.UtcNow - start < limit)
         {
             var (missing, state) = await Task.Run(() =>
             {
@@ -157,7 +189,7 @@ public sealed class GolfBay(AppSettings settings)
             if (state != last) (last, steadySince) = (state, DateTime.UtcNow);
             bool steady = !justTurnedOn || (DateTime.UtcNow - start > TimeSpan.FromSeconds(8) && DateTime.UtcNow - steadySince > TimeSpan.FromSeconds(3));
             if (missing.Count == 0 && steady) return;
-            status(missing.Count > 0 ? $"Waiting for: {string.Join(", ", missing)}. Turn it on if it is off." : "Waiting for the TVs to finish starting...");
+            status(missing.Count > 0 ? $"Waiting for: {string.Join(", ", missing)}. Turn it on if it is off." : "Waiting for the screens to finish starting...");
             await Task.Delay(500);
         }
     }

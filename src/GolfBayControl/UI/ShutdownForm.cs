@@ -9,6 +9,7 @@ public sealed class ShutdownForm : DarkForm
 
     private readonly AppCloser _closer;
     private readonly Action _lock;
+    private readonly Action? _locked;
     private readonly Label _title, _detail;
     private readonly ListBox _list;
     private readonly SmoothProgress _progress;
@@ -16,10 +17,12 @@ public sealed class ShutdownForm : DarkForm
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private DateTime _askAt;
 
+    /// <param name="locked">Runs after the computer was locked, so never when the user cancels.</param>
     /// <param name="lockAction">Replaces the real lock in tests.</param>
-    public ShutdownForm(AppCloser closer, Action? lockAction = null) : base("Shut Down & Lock", 560, 400)
+    public ShutdownForm(AppCloser closer, Action? locked = null, Action? lockAction = null) : base("Shut Down & Lock", 560, 400)
     {
         _closer = closer;
+        _locked = locked;
         _lock = lockAction ?? (() => WindowTools.LockWorkStation());
         TopMost = true;
         MinimizeBox = false;
@@ -115,6 +118,7 @@ public sealed class ShutdownForm : DarkForm
         await Task.Delay(900);
         if (IsDisposed) return;
         _lock();
+        _locked?.Invoke();
         Close();
     }
 

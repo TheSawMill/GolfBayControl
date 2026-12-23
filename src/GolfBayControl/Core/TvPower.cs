@@ -7,7 +7,7 @@ using System.Xml.Linq;
 
 namespace GolfBayControl.Core;
 
-/// <summary>A Roku TV that Start Golf Bay may turn on. Found by serial number, since its address can change.</summary>
+/// <summary>A Roku TV that the app may turn on and off. Found by serial number, since its address can change.</summary>
 public sealed class PowerTv
 {
     public string Serial { get; set; } = "";
@@ -42,7 +42,7 @@ public sealed record RokuInfo(string Serial, string Name, string Model, string A
 }
 
 /// <summary>
-/// Turns on the chosen Roku TVs over the local network. This is the app's only network use: which TV is
+/// Turns the chosen Roku TVs on and off over the local network. This is the app's only network use: which TV is
 /// left or right is always decided by the graphics card connection.
 /// </summary>
 public static class TvPower
@@ -89,6 +89,27 @@ public static class TvPower
         }
         Log.Write($"TV power: {tv.Name} -> {result}");
         return result;
+    }
+
+    public static async Task<bool> TurnOffAsync(PowerTv tv, CancellationToken cancel = default)
+    {
+        string outcome = "no answer";
+        bool off = false;
+        for (int attempt = 0; attempt < 3 && !off && !cancel.IsCancellationRequested; attempt++)
+        {
+            try
+            {
+                // Its address may have changed since it was chosen.
+                var info = tv.Address == "" ? null : await GetInfoAsync(tv.Address);
+                if (info?.Serial != tv.Serial) info = (await FindTvsAsync()).FirstOrDefault(i => i.Serial == tv.Serial);
+                if (info is null || cancel.IsCancellationRequested) continue;
+                off = !info.IsOn || await PressAsync(info.Address, "PowerOff");
+                outcome = !info.IsOn ? "already off" : off ? "turned off" : "refused";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        }
+        Log.Write($"TV power off: {tv.Name} -> {(cancel.IsCancellationRequested ? "cancelled" : outcome)}");
+        return off;
     }
 
     /// <summary>Switches only if needed, and checks that it worked: a TV that is still starting ignores the first request.</summary>

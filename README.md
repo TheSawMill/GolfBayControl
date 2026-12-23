@@ -10,10 +10,10 @@
 
 | Button | Result |
 | --- | --- |
-| **Start Golf Bay** | Turns on the chosen Roku TVs, sets up the screens, opens ProTee Labs on the active wall TV and GSPro on the projector |
+| **Start Golf Bay** | Turns on the chosen Roku TVs and projector, sets up the screens, opens ProTee Labs on the active wall TV and GSPro on the projector |
 | **Swap TVs** (`Ctrl + Alt + T`) | Moves the launch monitor software to the other TV |
 | **Show on Both TVs** (`Ctrl + Alt + B`) | Shows the launch monitor software on both TVs. Press again to go back to one |
-| **Shut Down & Lock** | Asks every open program to close, shows progress, then locks the computer |
+| **Shut Down & Lock** | Asks every open program to close, shows progress, locks the computer, then turns off the chosen TVs and projector |
 | **Identify Screens** | Shows a large label on every screen |
 | **Arrange Windows** | Puts GSPro and ProTee Labs back on their screens |
 
@@ -55,13 +55,24 @@ Open **Settings** and check the four screens.
 
 ### Turning on the TVs
 
-**Start Golf Bay** can turn on Roku TVs that are on the same network as the PC.
+**Start Golf Bay** can turn on Roku TVs that are on the same network as the PC, and **Shut Down & Lock** turns them off.
 
 1. On each TV, turn on **Fast TV Start** in the power settings.
 2. On each TV, set **Settings > System > Advanced system settings > Control by mobile apps** to **Enabled**.
 3. In the app, open **Settings > Choose TVs** and tick the TVs in the bay, then pick the HDMI input the PC uses. Start switches the TVs to it if they show something else. If one is missing, enter its IP address, shown on the TV under **Settings > Network > About**.
 
-This is the only thing the app uses the network for. The projector cannot be turned on this way, so use its remote. Start waits up to 45 seconds for missing screens.
+This is the only thing the app uses the network for.
+
+### Turning on the projector
+
+**Start Golf Bay** can turn on an Optoma projector over Bluetooth, and **Shut Down & Lock** turns it off, if the projector has a Bluetooth adapter (some come with one) and the PC has Bluetooth.
+
+1. Plug the adapter into the projector port with the Bluetooth logo.
+2. In the projector menu, create a **Network Setup > Control Password**, then set **Network Setup > Control > BT Control** to **On** and **BT Authorization** to **Off**.
+3. Set **Setup > Power Settings > Power Mode (Standby)** to **Active**. In the other modes the adapter goes to sleep with the projector.
+4. In the app, open **Settings > Choose Projector** and pick the projector by its serial number.
+
+Without **BT Authorization**, anyone in Bluetooth range can control the projector. Start waits up to 45 seconds for missing screens, or 100 seconds after turning on the projector.
 
 ## Troubleshooting
 
@@ -70,6 +81,7 @@ This is the only thing the app uses the network for. The projector cannot be tur
 | "Not found" under the title | Turn that screen on. If it is on, pick it again in Settings |
 | A TV refused to turn on | Set **Control by mobile apps** to **Enabled** on that TV |
 | A TV shows the Roku home screen after starting | Start switches it back for the first minute. To avoid it, set the TV to turn on to the PC's HDMI input in its **Settings > System > Power** |
+| The projector did not answer over Bluetooth | Close the Optoma phone app, which can block the connection, and check **Power Mode (Standby)** is **Active** |
 | Screens are mixed up | Turn on both TVs and the projector, then use **Repair Layout** in Settings |
 | Hotkey does nothing | Another program uses it. Choose a different one in Settings |
 | A program does not move to its screen | It may run as administrator, which stops other programs from moving it |

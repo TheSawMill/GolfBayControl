@@ -22,7 +22,7 @@ public sealed class TvPowerForm : DarkForm
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        AddLabel("Turn on these TVs with Start Golf Bay", 24, 16, 552, 30, 14, true);
+        AddLabel("Turn these TVs on and off with the golf bay", 24, 16, 552, 30, 14, true);
         _status = AddLabel("", 24, 48, 552, 24, color: Theme.Muted);
         _list = Add(new CheckedListBox
         {

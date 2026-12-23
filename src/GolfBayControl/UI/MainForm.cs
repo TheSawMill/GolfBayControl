@@ -31,7 +31,7 @@ public sealed class MainForm : DarkForm
         _swap = AddButton("Swap TVs", Theme.Blue, 24, 426, 229, 66, () => Switch(_bay.SwapAsync), 13);
         _both = AddButton(ShowBoth, Theme.Blue, 265, 426, 229, 66, () => Switch(_bay.ToggleBothAsync), 13);
         var shutdown = AddButton("Shut Down & Lock", Theme.Danger, 506, 426, 230, 66, ShutDown, 13);
-        shutdown.Detail = "Closes everything, then locks";
+        shutdown.Detail = "Closes everything, screens off";
 
         AddButton("Identify Screens", Theme.PanelLight, 24, 508, 170, 42, Identify);
         AddButton("Arrange Windows", Theme.PanelLight, 205, 508, 170, 42, () => { _bay.Arrange(); SetStatus("Golf windows are being moved to their screens."); });
@@ -203,6 +203,6 @@ public sealed class MainForm : DarkForm
     {
         if (Application.OpenForms.OfType<ShutdownForm>().FirstOrDefault() is { } open) { open.Activate(); return; }
         _bay.StopArranging();
-        new ShutdownForm(new AppCloser()).Show();
+        new ShutdownForm(new AppCloser(), () => _bay.TurnOffScreens()).Show();
     }
 }
