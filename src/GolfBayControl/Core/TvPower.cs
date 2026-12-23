@@ -154,6 +154,8 @@ public static class TvPower
                 wasOn = true;
                 string active = await Http.GetStringAsync($"http://{address}/query/active-app");
                 if (active.Contains($"\"tvinput.hdmi{hdmi}\"", StringComparison.OrdinalIgnoreCase)) continue;
+                // It may have been turned off since the first question, and a key press could wake it.
+                if (await GetInfoAsync(address) is not { IsOn: true }) continue;
                 if (!await PressAsync(address, $"InputHDMI{hdmi}")) break;
                 corrections++;
                 Log.Write($"TV input: {name} left HDMI {hdmi} while starting, switched it back");

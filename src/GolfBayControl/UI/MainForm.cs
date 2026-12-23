@@ -1,4 +1,5 @@
 using GolfBayControl.Core;
+using Microsoft.Win32;
 
 namespace GolfBayControl.UI;
 
@@ -52,7 +53,14 @@ public sealed class MainForm : DarkForm
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
         _tray = new NotifyIcon { Icon = Icon, Text = "Golf Bay Control", ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowMain();
-        _refresh.Tick += (_, _) => { _refresh.Stop(); if (_start.Enabled) RefreshScreens(); };
+        _refresh.Tick += async (_, _) =>
+        {
+            _refresh.Stop();
+            if (!_start.Enabled) return;
+            RefreshScreens();
+            if (await _bay.KeepDeskMainAsync() && !IsDisposed) RefreshScreens();
+        };
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         ShowHotkey();
     }
 
@@ -67,6 +75,12 @@ public sealed class MainForm : DarkForm
     {
         base.OnHandleCreated(e);
         RegisterHotkeys();
+        _refresh.Start();
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock && IsHandleCreated) BeginInvoke(_refresh.Start);
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -98,7 +112,7 @@ public sealed class MainForm : DarkForm
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _tray?.Dispose(); _refresh.Dispose(); }
+        if (disposing) { SystemEvents.SessionSwitch -= OnSessionSwitch; _tray?.Dispose(); _refresh.Dispose(); }
         base.Dispose(disposing);
     }
 

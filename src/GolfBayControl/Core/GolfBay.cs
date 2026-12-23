@@ -74,6 +74,30 @@ public sealed class GolfBay(AppSettings settings)
         finally { _switching.Release(); }
     }
 
+    /// <summary>Makes the desk monitor the main screen while the projector is off. Returns whether anything changed.</summary>
+    public async Task<bool> KeepDeskMainAsync()
+    {
+        if (Settings.ProjectorId == "" || !await _switching.WaitAsync(0)) return false;
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var screens = GetScreens();
+                if (!screens.DeskShouldBecomeMain) return false;
+                DisplayService.MakeMain(screens.Monitor!);
+                Log.Write("The projector is off: made the desk monitor the main screen");
+                return true;
+            });
+        }
+        catch (DisplayException ex)
+        {
+            // Windows can refuse this while the computer is locked. It is tried again after unlocking.
+            Log.Write("Main screen: " + ex.Message);
+            return false;
+        }
+        finally { _switching.Release(); }
+    }
+
     /// <summary>Builds the whole screen layout again, for when Windows has scrambled it.</summary>
     public async Task RepairAsync()
     {

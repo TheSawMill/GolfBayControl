@@ -155,4 +155,17 @@ public class TvPowerTests
         Assert.StartsWith("2 TVs refused", GolfBay.PowerNote([PowerResult.Refused, PowerResult.Refused]));
         Assert.StartsWith("A TV did not answer", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.NotFound]));
     }
+
+    [Theory]
+    [InlineData(false, 3840, true)]
+    [InlineData(false, 0, false)] // is the main screen already
+    [InlineData(true, 3840, false)] // the bay is in use
+    public void MakesTheDeskMonitorMainOnlyWhileTheProjectorIsOff(bool projectorOn, int monitorX, bool expected)
+    {
+        static DisplayInfo Screen(string id, int x, bool on = true) => new(id, id, id, "", on ? id : "", on ? new Rectangle(x, 0, 1920, 1080) : Rectangle.Empty);
+        var tv = Screen("TV", 0);
+        Assert.Equal(expected, new BayScreens(Screen("P", -1920, projectorOn), Screen("M", monitorX), tv, tv).DeskShouldBecomeMain);
+        Assert.Equal(monitorX != 0, new BayScreens(null, Screen("M", monitorX), tv, tv).DeskShouldBecomeMain);
+        Assert.False(new BayScreens(null, Screen("M", 0, false), tv, tv).DeskShouldBecomeMain);
+    }
 }

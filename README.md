@@ -88,6 +88,8 @@ Without **BT Authorization**, anyone in Bluetooth range can control the projecto
 | GSPro minimises when you click another screen | It is in exclusive full screen. Close GSPro and open it with **Start Golf Bay**, which sets it to borderless full screen |
 | Something else | **Help > Open Log**, or `%LOCALAPPDATA%\GolfBayControl\app.log` |
 
+While the projector is off, the app keeps the desk monitor as the main display, so programs do not open on a TV that is off.
+
 Shut Down & Lock never force closes a program by itself. If one is still open after 30 seconds, it asks whether to keep waiting, force close it or lock anyway. Programs that only have a tray icon are left running.
 
 ## Development

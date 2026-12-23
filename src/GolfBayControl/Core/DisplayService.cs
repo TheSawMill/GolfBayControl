@@ -51,6 +51,13 @@ public sealed record BayScreens(DisplayInfo? Projector, DisplayInfo? Monitor, Di
         }
     }
 
+    /// <summary>
+    /// With the projector off, Windows picks its own main screen. That can be a TV that is off too, because the PC
+    /// still sees a Roku TV in standby. The main screen is always the one at 0,0.
+    /// </summary>
+    public bool DeskShouldBecomeMain =>
+        Projector is not { Active: true } && Monitor is { Active: true } monitor && monitor.Bounds.Location != Point.Empty;
+
     public IReadOnlyList<string> Missing()
     {
         var list = new List<string>();
@@ -163,6 +170,18 @@ public static class DisplayService
         paths[IndexOf(paths, changing.Id)].Source = paths[IndexOf(paths, example.Id)].Source;
         Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
             SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "switch the TV");
+    }
+
+    /// <summary>Makes a screen the main one and keeps the arrangement. Windows remembers it for the screens connected now.</summary>
+    public static void MakeMain(DisplayInfo screen)
+    {
+        var (paths, modes) = Query(QDC_ONLY_ACTIVE_PATHS);
+        var source = paths[IndexOf(paths, screen.Id)].Source;
+        var origin = modes.First(m => m.Type == MODE_SOURCE && m.Id == source.Id && Same(m.AdapterId, source.AdapterId));
+        for (int i = 0; i < modes.Length; i++)
+            if (modes[i].Type == MODE_SOURCE) (modes[i].X, modes[i].Y) = (modes[i].X - origin.X, modes[i].Y - origin.Y);
+        Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
+            SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "change the main screen");
     }
 
     /// <summary>Creates the bay layout from any starting point, e.g. after a TV was off or Windows extended everything.</summary>
