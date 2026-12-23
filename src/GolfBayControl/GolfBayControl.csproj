@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>GolfBayControl</RootNamespace>
+    <AssemblyName>GolfBayControl</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Golf Bay Control</Product>
+    <AssemblyTitle>Golf Bay Control</AssemblyTitle>
+    <Description>Golf Bay Control</Description>
+    <Company>Miller Software Solutions</Company>
+    <Authors>Nicholas Miller</Authors>
+    <Copyright>Copyright © Miller Software Solutions</Copyright>
+    <ApplicationIcon>..\..\assets\golfbay.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- One self-contained file: it is both the app and its own installer. -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+</Project>

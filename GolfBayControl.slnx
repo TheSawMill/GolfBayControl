@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/GolfBayControl/GolfBayControl.csproj" />
+  <Project Path="tests/GolfBayControl.Tests/GolfBayControl.Tests.csproj" />
+  <Project Path="tools/AssetGen/AssetGen.csproj" />
+</Solution>

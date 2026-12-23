@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+TestResults/
+.vs/
+.vscode/
+*.user
+
+# The original PowerShell prototype is kept locally for reference only.
+prototype/

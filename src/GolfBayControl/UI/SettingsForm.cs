@@ -1,0 +1,137 @@
+using GolfBayControl.Core;
+
+namespace GolfBayControl.UI;
+
+public sealed class SettingsForm : DarkForm
+{
+    private readonly GolfBay _bay;
+    private readonly AppSettings _edit;
+    private readonly ComboBox _left, _right, _projector, _monitor;
+    private readonly TextBox _proTee, _gsPro, _hotkeyBox;
+    private Keys _keys;
+
+    public SettingsForm(GolfBay bay) : base("Settings", 680, 580)
+    {
+        _bay = bay;
+        _edit = bay.Settings.Clone();
+        _keys = _edit.SwapHotkey;
+        StartPosition = FormStartPosition.CenterParent;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
+        var displays = DisplayService.GetDisplays();
+        var now = BayScreens.Resolve(_edit, displays);
+
+        AddLabel("Screens", 24, 16, 400, 30, 14, true);
+        AddLabel("Each screen is recognised by its graphics card connection (UID) and serial number, if it has one.", 24, 46, 632, 22, 9, color: Theme.Muted);
+        _left = AddScreen("Left TV", 78, now.Left);
+        _right = AddScreen("Right TV", 114, now.Right);
+        _projector = AddScreen("Projector", 150, now.Projector);
+        _monitor = AddScreen("Desk monitor", 186, now.Monitor);
+        AddButton("Identify Screens", Theme.PanelLight, 150, 226, 160, 36, Identify, 9.5f);
+        AddButton("Reverse Left / Right", Theme.PanelLight, 320, 226, 160, 36, () =>
+            (_left.SelectedIndex, _right.SelectedIndex) = (_right.SelectedIndex, _left.SelectedIndex), 9.5f);
+        AddButton("Repair Layout", Theme.PanelLight, 490, 226, 166, 36, Repair, 9.5f);
+
+        AddLabel("Swap hotkey", 24, 284, 400, 30, 14, true);
+        AddLabel("Press keys", 24, 322, 120, 28, color: Theme.Muted);
+        _hotkeyBox = AddTextBox(Hotkey.Describe(_keys), 322, 250);
+        _hotkeyBox.ReadOnly = true;
+        _hotkeyBox.AccessibleName = "Swap hotkey";
+        _hotkeyBox.KeyDown += CaptureHotkey;
+        AddLabel("Click the box, then press the combination.", 412, 322, 250, 28, 9, color: Theme.Muted);
+
+        AddLabel("Programs", 24, 366, 400, 30, 14, true);
+        _proTee = AddProgram("ProTee Labs", 404, _edit.ProTeePath);
+        _gsPro = AddProgram("GSPro", 442, _edit.GsProPath);
+
+        AddButton("Save", Theme.AccentDark, 416, 520, 115, 40, Save);
+        var cancel = AddButton("Cancel", Theme.PanelLight, 541, 520, 115, 40, Close);
+        CancelButton = cancel;
+        FinishLayout();
+
+        ComboBox AddScreen(string name, int y, DisplayInfo? selected)
+        {
+            AddLabel(name, 24, y, 120, 28, color: Theme.Muted);
+            var box = Add(new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.PanelLight, ForeColor = Theme.Text, AccessibleName = name
+            }, 150, y, 506, 28);
+            foreach (var d in displays) box.Items.Add(d);
+            box.SelectedItem = selected;
+            return box;
+        }
+
+        TextBox AddTextBox(string text, int y, int width) => Add(new TextBox
+        {
+            Text = text, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.PanelLight, ForeColor = Theme.Text
+        }, 150, y, width, 28);
+
+        TextBox AddProgram(string name, int y, string path)
+        {
+            AddLabel(name, 24, y, 120, 28, color: Theme.Muted);
+            var box = AddTextBox(path, y, 400);
+            box.AccessibleName = name;
+            AddButton("Browse", Theme.PanelLight, 560, y - 2, 96, 30, () =>
+            {
+                using var dialog = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = "Choose " + name };
+                if (File.Exists(box.Text)) dialog.InitialDirectory = Path.GetDirectoryName(box.Text);
+                if (dialog.ShowDialog(this) == DialogResult.OK) box.Text = dialog.FileName;
+            }, 9.5f);
+            return box;
+        }
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ActiveControl = null;
+    }
+
+    private void CaptureHotkey(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt) return;
+        e.SuppressKeyPress = true;
+        if (!Hotkey.IsValid(e.KeyData)) return;
+        _keys = e.KeyData;
+        _hotkeyBox.Text = Hotkey.Describe(_keys);
+    }
+
+    private static DisplayInfo? Picked(ComboBox box) => box.SelectedItem as DisplayInfo;
+
+    private void Identify() => Overlay.Identify(new BayScreens(Picked(_projector), Picked(_monitor), Picked(_left), Picked(_right)));
+
+    private bool Apply()
+    {
+        var picked = new[] { _left, _right, _projector, _monitor }.Select(Picked).OfType<DisplayInfo>().ToList();
+        if (picked.DistinctBy(d => d.Id).Count() != picked.Count)
+        {
+            MessageBox.Show(this, "The same screen is picked more than once.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        // An empty box means the screen is off right now, so its saved assignment is kept.
+        if (Picked(_left) is { } l) (_edit.LeftTv.DisplayId, _edit.LeftTv.Serial) = (l.Id, l.Serial);
+        if (Picked(_right) is { } r) (_edit.RightTv.DisplayId, _edit.RightTv.Serial) = (r.Id, r.Serial);
+        if (Picked(_projector) is { } p) _edit.ProjectorId = p.Id;
+        if (Picked(_monitor) is { } m) _edit.MonitorId = m.Id;
+        _edit.SwapHotkey = _keys;
+        _edit.ProTeePath = _proTee.Text.Trim().Trim('"');
+        _edit.GsProPath = _gsPro.Text.Trim().Trim('"');
+        try { _bay.Update(_edit.Clone()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(ex); return false; }
+        return true;
+    }
+
+    private void Save()
+    {
+        if (Apply()) DialogResult = DialogResult.OK;
+    }
+
+    private async void Repair()
+    {
+        if (!Apply()) return;
+        Enabled = false;
+        try { await _bay.RepairAsync(); }
+        catch (Exception ex) { ShowError(ex); }
+        finally { Enabled = true; }
+    }
+}

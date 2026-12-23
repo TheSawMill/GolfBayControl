@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the app's sources directly, because the app itself needs the icon this tool makes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AssetGen</RootNamespace>
+    <StartupObject>AssetGen.Generator</StartupObject>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\GolfBayControl\**\*.cs" Exclude="..\..\src\GolfBayControl\bin\**;..\..\src\GolfBayControl\obj\**" LinkBase="App" />
+  </ItemGroup>
+</Project>

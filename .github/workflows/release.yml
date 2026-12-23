@@ -1,0 +1,66 @@
+name: Release installer
+
+# Publishing a release builds the installer and attaches it to that release.
+# "Run workflow" does a trial build and keeps the installer as a workflow artifact.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    permissions:
+      contents: write # attach files to the release
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = if ($env:TAG) { $env:TAG -replace '^[vV]', '' } else { "0.0.$env:GITHUB_RUN_NUMBER" }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            Write-Output "::error::Release tag '$env:TAG' must look like v1.2.3"
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test tests/GolfBayControl.Tests -c Release
+
+      - name: Build the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet publish src/GolfBayControl -c Release -o publish "-p:Version=$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory artifacts | Out-Null
+          Copy-Item publish/GolfBayControl.exe artifacts/GolfBayControl-Setup.exe
+          $hash = (Get-FileHash artifacts/GolfBayControl-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  GolfBayControl-Setup.exe" | Set-Content artifacts/GolfBayControl-Setup.exe.sha256
+
+      - name: Attach the installer to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:TAG artifacts/GolfBayControl-Setup.exe artifacts/GolfBayControl-Setup.exe.sha256 --clobber
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: GolfBayControl-Setup
+          path: artifacts/
