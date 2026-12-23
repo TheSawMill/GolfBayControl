@@ -141,6 +141,14 @@ public class TvPowerTests
     public void ReadsProjectorReplies(string received, bool? expected) => Assert.Equal(expected, ProjectorPower.ParseReply(received));
 
     [Fact]
+    public void SaysHowToLetStartTurnOnTheProjector()
+    {
+        Assert.Contains("Choose Projector", GolfBay.ProjectorNote(ProjectorResult.NotChosen));
+        Assert.Equal("", GolfBay.ProjectorNote(ProjectorResult.Accepted));
+        Assert.Equal("", GolfBay.ProjectorNote(null));
+    }
+
+    [Fact]
     public void RemembersTheProjector()
     {
         var copy = new AppSettings { PowerProjector = new() { Name = "P1", Address = 0xDD0011223344, RandomAddress = true } }.Clone().PowerProjector!;

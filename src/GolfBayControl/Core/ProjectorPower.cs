@@ -17,7 +17,7 @@ public sealed class BluetoothProjector
     public bool RandomAddress { get; set; }
 }
 
-public enum ProjectorResult { Accepted, Refused, NotFound }
+public enum ProjectorResult { Accepted, Refused, NotFound, NotChosen }
 
 /// <summary>
 /// Turns an Optoma projector on and off through its Bluetooth adapter, which passes on whatever it receives as if it

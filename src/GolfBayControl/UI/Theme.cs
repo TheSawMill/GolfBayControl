@@ -51,8 +51,12 @@ public static class Theme
 /// <summary>Fixed-size dark window laid out in 96-dpi units; WinForms scales it to each screen.</summary>
 public class DarkForm : Form
 {
+    private readonly Size _design;
+    private bool _fitting;
+
     protected DarkForm(string title, int width, int height)
     {
+        _design = new Size(width, height);
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -75,6 +79,25 @@ public class DarkForm : Form
     {
         base.OnHandleCreated(e);
         Theme.DarkTitleBar(Handle);
+        FitToContents();
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); FitToContents(); }
+    protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); FitToContents(); }
+
+    /// <summary>
+    /// When the scaling changes while a window is minimised, as switching screens can do, Windows Forms resizes the
+    /// contents but not the window. Runs afterwards, so it does not interfere with the change itself.
+    /// </summary>
+    private void FitToContents()
+    {
+        if (_fitting || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+        _fitting = true;
+        BeginInvoke(() =>
+        {
+            _fitting = false;
+            if (!IsDisposed && WindowState == FormWindowState.Normal) ClientSize = new Size(_design.Width * DeviceDpi / 96, _design.Height * DeviceDpi / 96);
+        });
     }
 
     protected T Add<T>(T control, int x, int y, int width, int height) where T : Control

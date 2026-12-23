@@ -164,10 +164,11 @@ public sealed class GolfBay(AppSettings settings)
         return note;
     }
 
-    /// <summary>Null if there is nothing to do: no projector chosen, or it is on already.</summary>
+    /// <summary>Null if there is nothing to do because it is on already.</summary>
     private async Task<ProjectorResult?> TurnOnProjectorAsync()
     {
-        if (Settings.PowerProjector is not { } projector || await Task.Run(() => GetScreens().Projector) is not null) return null;
+        if (await Task.Run(() => GetScreens().Projector) is not null) return null;
+        if (Settings.PowerProjector is not { } projector) return ProjectorResult.NotChosen;
         return await ProjectorPower.SwitchAsync(projector, on: true, TimeSpan.FromSeconds(45));
     }
 
@@ -185,6 +186,7 @@ public sealed class GolfBay(AppSettings settings)
     public static string ProjectorNote(ProjectorResult? result) => result switch
     {
         ProjectorResult.NotFound => "The projector did not answer over Bluetooth. Use its remote.",
+        ProjectorResult.NotChosen => "The projector was off. Pick it once in Settings > Choose Projector and Start can turn it on.",
         ProjectorResult.Refused => "The projector refused to turn on. It may still be cooling down.",
         _ => ""
     };
