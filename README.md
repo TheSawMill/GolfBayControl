@@ -12,11 +12,12 @@
 | --- | --- |
 | **Start Golf Bay** | Turns on the chosen Roku TVs, sets up the screens, opens ProTee Labs on the active wall TV and GSPro on the projector |
 | **Swap TVs** (`Ctrl + Alt + T`) | Moves the launch monitor software to the other TV |
+| **Show on Both TVs** (`Ctrl + Alt + B`) | Shows the launch monitor software on both TVs. Press again to go back to one |
 | **Shut Down & Lock** | Asks every open program to close, shows progress, then locks the computer |
 | **Identify Screens** | Shows a large label on every screen |
 | **Arrange Windows** | Puts GSPro and ProTee Labs back on their screens |
 
-The projector always has its own desktop. The TV without the launch monitor software mirrors the desk monitor.
+The projector always has its own desktop. The TV without the launch monitor software mirrors the desk monitor. When both TVs show it, the desk monitor is on its own.
 
 Closing the window keeps the app in the system tray so the hotkey keeps working. Use **Exit** in the tray menu to quit.
 
@@ -50,7 +51,7 @@ Open **Settings** and check the four screens.
 - Screens are recognised by their graphics card connection, shown as a number such as `UID28930`, and by the serial number they report over the cable, if any.
 - Many Roku TVs report no serial number, so two of the same model can only be told apart by the port they use. After moving a TV to another port, pick it again.
 - If left and right are the wrong way round, use **Identify Screens**, then **Reverse Left / Right**.
-- The hotkey and the locations of ProTee Labs and GSPro can also be changed here.
+- The hotkeys and the locations of ProTee Labs and GSPro can also be changed here.
 
 ### Turning on the TVs
 

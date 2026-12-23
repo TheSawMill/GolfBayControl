@@ -4,7 +4,7 @@ namespace GolfBayControl.UI;
 
 public sealed class HelpForm : DarkForm
 {
-    public HelpForm(AppSettings settings) : base("Help", 640, 560)
+    public HelpForm(AppSettings settings) : base("Help", 640, 625)
     {
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
@@ -17,19 +17,20 @@ public sealed class HelpForm : DarkForm
         int y = 108;
         Topic("Start Golf Bay", "Turns on the TVs chosen in Settings, sets up the screens, opens ProTee Labs on the TV and GSPro on the projector. Programs that are already open are left running.");
         Topic("Swap TVs", $"Moves the launch monitor software to the other TV. The TV it leaves mirrors the desk monitor. {Hotkey.Describe(settings.SwapHotkey)} does the same from any program.");
+        Topic("Show on Both TVs", $"Shows the launch monitor software on both TVs; the desk monitor is then on its own. Press again to go back to one TV. {Hotkey.Describe(settings.BothHotkey)} does the same.");
         Topic("Shut Down & Lock", "Asks every open program to close, then locks the computer. If one stays open, for example to save work, you choose what happens.");
         Topic("Left and right reversed?", "Open Settings and use Identify Screens, then Reverse Left / Right. Do the same after moving a TV to another port.");
         Topic("Screens mixed up?", "Make sure both TVs and the projector are on, then use Repair Layout in Settings.");
 
-        Add(new Panel { BackColor = Theme.Line }, 24, 440, 592, 1);
-        AddLabel("Authored and Developed by Nicholas Miller", 24, 450, 592, 26, 11.5f, true, Theme.Accent);
-        AddLabel("CEO/Lead Engineer of Miller Software Solutions", 24, 474, 592, 24, 10.5f);
-        AddButton("Open Log", Theme.PanelLight, 24, 508, 110, 38, () =>
+        Add(new Panel { BackColor = Theme.Line }, 24, 505, 592, 1);
+        AddLabel("Authored and Developed by Nicholas Miller", 24, 515, 592, 26, 11.5f, true, Theme.Accent);
+        AddLabel("CEO/Lead Engineer of Miller Software Solutions", 24, 539, 592, 24, 10.5f);
+        AddButton("Open Log", Theme.PanelLight, 24, 573, 110, 38, () =>
         {
             if (!File.Exists(Log.File)) return;
             using var p = System.Diagnostics.Process.Start("notepad.exe", [Log.File]);
         });
-        CancelButton = AddButton("Close", Theme.AccentDark, 506, 508, 110, 38, Close);
+        CancelButton = AddButton("Close", Theme.AccentDark, 506, 573, 110, 38, Close);
         FinishLayout();
 
         void Topic(string title, string text)

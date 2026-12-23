@@ -29,16 +29,26 @@ public class ScreenTests
     [Theory]
     [InlineData("a", "b", "c", "b", TvSide.Left)]
     [InlineData("b", "a", "c", "b", TvSide.Right)]
+    [InlineData("a", "a", "c", "b", TvSide.Both)]
     public void FindsTheLaunchMonitorTv(string left, string right, string projector, string monitor, TvSide expected) =>
         Assert.Equal(expected, Bay(left, right, projector, monitor).LaunchMonitorSide);
 
     [Theory]
     [InlineData("a", "b", "c", "d")] // everything extended
-    [InlineData("a", "a", "c", "a")] // both TVs mirrored
+    [InlineData("a", "a", "c", "a")] // both TVs mirror the desk
     [InlineData("a", "b", "a", "b")] // projector mirrored
     [InlineData("", "b", "c", "b")]  // a TV is off
     public void RejectsOtherLayouts(string left, string right, string projector, string monitor) =>
         Assert.Null(Bay(left, right, projector, monitor).LaunchMonitorSide);
+
+    [Theory]
+    [InlineData(TvSide.Left, TvSide.Left, TvSide.Right, TvSide.Both)]
+    [InlineData(TvSide.Right, TvSide.Right, TvSide.Left, TvSide.Both)]
+    [InlineData(TvSide.Both, TvSide.Left, TvSide.Right, TvSide.Left)] // back to the TV it was on; Swap goes to the other
+    [InlineData(TvSide.Both, TvSide.Right, TvSide.Left, TvSide.Right)]
+    [InlineData(null, TvSide.Right, TvSide.Left, TvSide.Both)]
+    public void PicksTheNextTv(TvSide? now, TvSide last, TvSide swap, TvSide both) =>
+        Assert.Equal((swap, both), (GolfBay.AfterSwap(now, last), GolfBay.AfterToggleBoth(now, last)));
 
     [Fact]
     public void ReportsMissingScreens()

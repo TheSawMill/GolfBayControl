@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace GolfBayControl.Core;
 
-public enum TvSide { Left, Right }
+/// <summary>Which TV shows the launch monitor software. With Both, the TVs mirror each other.</summary>
+public enum TvSide { Left, Right, Both }
 
 /// <summary>How one wall TV is recognised.</summary>
 public sealed class TvConfig
@@ -27,6 +28,7 @@ public sealed class AppSettings
     public string ProTeePath { get; set; } = @"C:\Program Files\ProTee Labs\ProTee Labs.exe";
     public string GsProPath { get; set; } = @"C:\GSProV1\GSPLauncher.exe";
     public Keys SwapHotkey { get; set; } = Keys.Control | Keys.Alt | Keys.T;
+    public Keys BothHotkey { get; set; } = Keys.Control | Keys.Alt | Keys.B;
 
     public static string DataDir { get; } =
         Environment.GetEnvironmentVariable("GOLFBAY_DATA_DIR") is { Length: > 0 } dir
@@ -35,8 +37,6 @@ public sealed class AppSettings
 
     private static string FilePath => Path.Combine(DataDir, "settings.json");
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-
-    public TvConfig Tv(TvSide side) => side == TvSide.Left ? LeftTv : RightTv;
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
 

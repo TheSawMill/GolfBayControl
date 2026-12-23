@@ -17,6 +17,7 @@ public sealed class GolfBay(AppSettings settings)
 
     private readonly SemaphoreSlim _switching = new(1, 1);
     private CancellationTokenSource? _placement;
+    private TvSide _lastSingle = TvSide.Left;
 
     public AppSettings Settings { get; private set; } = settings;
 
@@ -40,15 +41,28 @@ public sealed class GolfBay(AppSettings settings)
         : IsGsPro(process) ? screens.Projector
         : IsProTee(process) && screens.LaunchMonitorSide is { } side ? screens.Tv(side) : null;
 
-    /// <summary>Moves the launch monitor software to the other TV. Returns the side it is on now, or null if a switch was already running.</summary>
-    public async Task<TvSide?> SwapAsync()
+    /// <summary>Moves the launch monitor software to the other TV. Returns where it is now, or null if a switch was already running.</summary>
+    public Task<TvSide?> SwapAsync() => SwitchAsync(AfterSwap);
+
+    /// <summary>Shows the launch monitor software on both TVs, or goes back to the one it was on before.</summary>
+    public Task<TvSide?> ToggleBothAsync() => SwitchAsync(AfterToggleBoth);
+
+    /// <param name="last">The single TV that had the software most recently.</param>
+    public static TvSide AfterSwap(TvSide? now, TvSide last) =>
+        now is null ? TvSide.Left : (now == TvSide.Both ? last : now) == TvSide.Left ? TvSide.Right : TvSide.Left;
+
+    public static TvSide AfterToggleBoth(TvSide? now, TvSide last) => now == TvSide.Both ? last : TvSide.Both;
+
+    private async Task<TvSide?> SwitchAsync(Func<TvSide?, TvSide, TvSide> next)
     {
         if (!await _switching.WaitAsync(0)) return null;
         try
         {
             return await Task.Run(() =>
             {
-                var target = GetScreens().LaunchMonitorSide == TvSide.Left ? TvSide.Right : TvSide.Left;
+                var now = GetScreens().LaunchMonitorSide;
+                if (now is TvSide.Left or TvSide.Right) _lastSingle = now.Value;
+                var target = next(now, _lastSingle);
                 ApplyKeepingWindows(target);
                 return target;
             });

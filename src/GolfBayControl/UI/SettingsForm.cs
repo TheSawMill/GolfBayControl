@@ -7,15 +7,15 @@ public sealed class SettingsForm : DarkForm
     private readonly GolfBay _bay;
     private readonly AppSettings _edit;
     private readonly ComboBox _left, _right, _projector, _monitor;
-    private readonly TextBox _proTee, _gsPro, _hotkeyBox;
+    private readonly TextBox _proTee, _gsPro;
     private readonly Label _power;
-    private Keys _keys;
+    private Keys _swapKeys, _bothKeys;
 
     public SettingsForm(GolfBay bay) : base("Settings", 680, 660)
     {
         _bay = bay;
         _edit = bay.Settings.Clone();
-        _keys = _edit.SwapHotkey;
+        (_swapKeys, _bothKeys) = (_edit.SwapHotkey, _edit.BothHotkey);
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         ShowInTaskbar = false;
@@ -39,13 +39,10 @@ public sealed class SettingsForm : DarkForm
         AddButton("Choose TVs", Theme.PanelLight, 490, 316, 166, 36, ChooseTvs, 9.5f);
         ShowPower();
 
-        AddLabel("Swap hotkey", 24, 364, 400, 30, 14, true);
-        AddLabel("Press keys", 24, 402, 120, 28, color: Theme.Muted);
-        _hotkeyBox = AddTextBox(Hotkey.Describe(_keys), 402, 250);
-        _hotkeyBox.ReadOnly = true;
-        _hotkeyBox.AccessibleName = "Swap hotkey";
-        _hotkeyBox.KeyDown += CaptureHotkey;
-        AddLabel("Click the box, then press the combination.", 412, 402, 250, 28, 9, color: Theme.Muted);
+        AddLabel("Hotkeys", 24, 364, 120, 30, 14, true);
+        AddLabel("Click a box, then press the combination.", 150, 366, 506, 28, 9, color: Theme.Muted);
+        AddHotkey("Swap TVs", 24, 150, _swapKeys, k => _swapKeys = k);
+        AddHotkey("Both TVs", 360, 456, _bothKeys, k => _bothKeys = k);
 
         AddLabel("Programs", 24, 446, 400, 30, 14, true);
         _proTee = AddProgram("ProTee Labs", 484, _edit.ProTeePath);
@@ -73,6 +70,23 @@ public sealed class SettingsForm : DarkForm
             Text = text, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.PanelLight, ForeColor = Theme.Text
         }, 150, y, width, 28);
 
+        void AddHotkey(string name, int labelX, int x, Keys current, Action<Keys> changed)
+        {
+            AddLabel(name, labelX, 402, 96, 28, color: Theme.Muted);
+            var box = Add(new TextBox
+            {
+                Text = Hotkey.Describe(current), ReadOnly = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.PanelLight, ForeColor = Theme.Text, AccessibleName = name + " hotkey"
+            }, x, 402, 200, 28);
+            box.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt) return;
+                e.SuppressKeyPress = true;
+                if (!Hotkey.IsValid(e.KeyData)) return;
+                changed(e.KeyData);
+                box.Text = Hotkey.Describe(e.KeyData);
+            };
+        }
+
         TextBox AddProgram(string name, int y, string path)
         {
             AddLabel(name, 24, y, 120, 28, color: Theme.Muted);
@@ -92,15 +106,6 @@ public sealed class SettingsForm : DarkForm
     {
         base.OnShown(e);
         ActiveControl = null;
-    }
-
-    private void CaptureHotkey(object? sender, KeyEventArgs e)
-    {
-        if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt) return;
-        e.SuppressKeyPress = true;
-        if (!Hotkey.IsValid(e.KeyData)) return;
-        _keys = e.KeyData;
-        _hotkeyBox.Text = Hotkey.Describe(_keys);
     }
 
     private void ShowPower() => _power.Text = _edit.PowerTvs.Count == 0
@@ -128,12 +133,17 @@ public sealed class SettingsForm : DarkForm
             MessageBox.Show(this, "The same screen is picked more than once.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
+        if (_swapKeys == _bothKeys)
+        {
+            MessageBox.Show(this, "Pick a different hotkey for each action.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
         // An empty box means the screen is off right now, so its saved assignment is kept.
         if (Picked(_left) is { } l) (_edit.LeftTv.DisplayId, _edit.LeftTv.Serial) = (l.Id, l.Serial);
         if (Picked(_right) is { } r) (_edit.RightTv.DisplayId, _edit.RightTv.Serial) = (r.Id, r.Serial);
         if (Picked(_projector) is { } p) _edit.ProjectorId = p.Id;
         if (Picked(_monitor) is { } m) _edit.MonitorId = m.Id;
-        _edit.SwapHotkey = _keys;
+        (_edit.SwapHotkey, _edit.BothHotkey) = (_swapKeys, _bothKeys);
         _edit.ProTeePath = _proTee.Text.Trim().Trim('"');
         _edit.GsProPath = _gsPro.Text.Trim().Trim('"');
         try { _bay.Update(_edit.Clone()); }

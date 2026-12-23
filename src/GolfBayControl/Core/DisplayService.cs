@@ -33,9 +33,10 @@ public sealed partial record DisplayInfo(string Id, string Name, string Connecto
 /// <summary>The four screens of the bay, resolved from settings. Any of them may be missing.</summary>
 public sealed record BayScreens(DisplayInfo? Projector, DisplayInfo? Monitor, DisplayInfo? Left, DisplayInfo? Right)
 {
-    public DisplayInfo? Tv(TvSide side) => side == TvSide.Left ? Left : Right;
+    /// <summary>With Both, the TVs share one desktop, so either of them stands for it.</summary>
+    public DisplayInfo? Tv(TvSide side) => side == TvSide.Right ? Right : Left;
 
-    /// <summary>The TV that has its own desktop (ProTee Labs), or null if the layout is not one of ours.</summary>
+    /// <summary>Where the launch monitor desktop (ProTee Labs) is shown, or null if the layout is not one of ours.</summary>
     public TvSide? LaunchMonitorSide
     {
         get
@@ -44,6 +45,7 @@ public sealed record BayScreens(DisplayInfo? Projector, DisplayInfo? Monitor, Di
                 Left is not { Active: true } || Right is not { Active: true }) return null;
             if (Projector.Desktop == Monitor.Desktop || Projector.Desktop == Left.Desktop || Projector.Desktop == Right.Desktop) return null;
             bool leftMirrored = Left.Desktop == Monitor.Desktop, rightMirrored = Right.Desktop == Monitor.Desktop;
+            if (!leftMirrored && Left.Desktop == Right.Desktop) return TvSide.Both;
             if (leftMirrored == rightMirrored) return null;
             return leftMirrored ? TvSide.Right : TvSide.Left;
         }
@@ -101,8 +103,8 @@ public static class DisplayService
     }
 
     /// <summary>
-    /// Gives <paramref name="side"/> its own desktop for ProTee Labs, mirrors the other TV with the
-    /// desk monitor and keeps the projector separate.
+    /// Gives <paramref name="side"/> its own desktop for ProTee Labs and keeps the projector separate. A TV that is
+    /// not part of it mirrors the desk monitor.
     /// </summary>
     public static void ApplyLayout(AppSettings settings, TvSide side)
     {
@@ -116,14 +118,14 @@ public static class DisplayService
 
         var current = screens.LaunchMonitorSide;
         if (current == side) return;
-        if (current is not null)
+        if (current is TvSide.Left or TvSide.Right && side != TvSide.Both)
         {
             Log.Write($"Swap: launch monitor -> {side} TV");
             SwapTargets(screens.Left!.Id, screens.Right!.Id);
         }
         else
         {
-            Log.Write($"Rebuild layout: launch monitor -> {side} TV");
+            Log.Write($"Build layout: launch monitor -> {side}");
             RebuildLayout(screens, side);
         }
         if (BayScreens.Resolve(settings, GetDisplays()).LaunchMonitorSide != side)
@@ -147,10 +149,12 @@ public static class DisplayService
     public static void RebuildLayout(BayScreens screens, TvSide side)
     {
         var other = side == TvSide.Left ? TvSide.Right : TvSide.Left;
+        uint otherGroup = side == TvSide.Both ? 2u : 1u;
+        var main = side == TvSide.Both ? TvSide.Right : side;
         // This order decides how programs number the screens, so it is always the same.
         (DisplayInfo Screen, uint Group)[] wanted =
         [
-            (screens.Projector!, 0), (screens.Monitor!, 1), (screens.Tv(other)!, 1), (screens.Tv(side)!, 2)
+            (screens.Projector!, 0), (screens.Monitor!, 1), (screens.Tv(other)!, otherGroup), (screens.Tv(main)!, 2)
         ];
 
         var all = Query(QDC_ALL_PATHS | QDC_VIRTUAL_MODE_AWARE).Paths;

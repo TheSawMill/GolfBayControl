@@ -16,7 +16,7 @@ public sealed class BayMap : Control
         set
         {
             _screens = value;
-            AccessibleName = "Launch monitor software is on " + (value.LaunchMonitorSide is { } s ? $"the {s} TV" : "no TV yet");
+            AccessibleName = "Launch monitor software is on " + (value.LaunchMonitorSide switch { null => "no TV yet", TvSide.Both => "both TVs", var s => $"the {s} TV" });
             Invalidate();
         }
     }
@@ -32,13 +32,13 @@ public sealed class BayMap : Control
             g.FillPath(brush, card);
 
         var side = _screens.LaunchMonitorSide;
-        DrawScreen(g, s, new RectangleF(20, 28, 178, 104), "LEFT TV", _screens.Left, TvContent(side, TvSide.Left), side == TvSide.Left);
+        DrawScreen(g, s, new RectangleF(20, 28, 178, 104), "LEFT TV", _screens.Left, TvContent(side, TvSide.Left), side is TvSide.Left or TvSide.Both);
         DrawScreen(g, s, new RectangleF(218, 16, 276, 134), "PROJECTOR", _screens.Projector, "GSPro", side is not null);
-        DrawScreen(g, s, new RectangleF(514, 28, 178, 104), "RIGHT TV", _screens.Right, TvContent(side, TvSide.Right), side == TvSide.Right);
+        DrawScreen(g, s, new RectangleF(514, 28, 178, 104), "RIGHT TV", _screens.Right, TvContent(side, TvSide.Right), side is TvSide.Right or TvSide.Both);
         DrawScreen(g, s, new RectangleF(286, 166, 140, 58), "DESK MONITOR", _screens.Monitor, "Desktop", false);
 
-        // The mirrored TV is joined to the desk monitor.
-        if (side is null) return;
+        // A TV that mirrors the desk monitor is joined to it.
+        if (side is null or TvSide.Both) return;
         using var pen = new Pen(Theme.Muted, 1.6f * s) { DashStyle = DashStyle.Dash };
         float x = (side == TvSide.Left ? 603 : 109) * s, monitor = (side == TvSide.Left ? 426 : 286) * s;
         g.DrawLines(pen, [new PointF(x, 132 * s), new PointF(x, 195 * s), new PointF(monitor, 195 * s)]);
@@ -48,7 +48,7 @@ public sealed class BayMap : Control
     }
 
     private static string TvContent(TvSide? active, TvSide side) =>
-        active is null ? "Not set up" : active == side ? "ProTee Labs" : "Desktop";
+        active is null ? "Not set up" : active == side || active == TvSide.Both ? "ProTee Labs" : "Desktop";
 
     private static void DrawScreen(Graphics g, float s, RectangleF r, string title, DisplayInfo? display, string content, bool highlight)
     {

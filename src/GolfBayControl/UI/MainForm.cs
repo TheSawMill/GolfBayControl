@@ -4,13 +4,14 @@ namespace GolfBayControl.UI;
 
 public sealed class MainForm : DarkForm
 {
+    private const string ShowBoth = "Show on Both TVs", ShowOne = "Back to One TV";
     private readonly GolfBay _bay;
-    private readonly Hotkey _hotkey = new(1);
+    private readonly Hotkey _hotkey = new(1), _bothHotkey = new(2);
     private readonly BayMap _map;
     private readonly Label _status;
-    private readonly FlatButton _start, _swap;
+    private readonly FlatButton _start, _swap, _both;
     private readonly NotifyIcon _tray;
-    private readonly ToolStripMenuItem _traySwap;
+    private readonly ToolStripMenuItem _traySwap, _trayBoth;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 700 };
     private string _note = "";
     private bool _exiting, _toldAboutTray;
@@ -27,9 +28,10 @@ public sealed class MainForm : DarkForm
 
         _start = AddButton("Start Golf Bay", Theme.AccentDark, 24, 348, 712, 66, () => Run(async () => _note = await _bay.StartAsync(SetStatus), "Starting..."), 15);
         _start.Detail = "ProTee Labs on the TV, GSPro on the projector";
-        _swap = AddButton("Swap TVs", Theme.Blue, 24, 426, 350, 66, Swap, 13);
-        var shutdown = AddButton("Shut Down & Lock", Theme.Danger, 386, 426, 350, 66, ShutDown, 13);
-        shutdown.Detail = "Closes every program, then locks the computer";
+        _swap = AddButton("Swap TVs", Theme.Blue, 24, 426, 229, 66, () => Switch(_bay.SwapAsync), 13);
+        _both = AddButton(ShowBoth, Theme.Blue, 265, 426, 229, 66, () => Switch(_bay.ToggleBothAsync), 13);
+        var shutdown = AddButton("Shut Down & Lock", Theme.Danger, 506, 426, 230, 66, ShutDown, 13);
+        shutdown.Detail = "Closes everything, then locks";
 
         AddButton("Identify Screens", Theme.PanelLight, 24, 508, 170, 42, Identify);
         AddButton("Arrange Windows", Theme.PanelLight, 205, 508, 170, 42, () => { _bay.Arrange(); SetStatus("Golf windows are being moved to their screens."); });
@@ -42,8 +44,9 @@ public sealed class MainForm : DarkForm
         menu.Items.Add("Open Golf Bay Control", null, (_, _) => ShowMain());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Start Golf Bay", null, (_, _) => _start.PerformClick());
-        _traySwap = new ToolStripMenuItem("Swap TVs", null, (_, _) => Swap());
-        menu.Items.Add(_traySwap);
+        _traySwap = new ToolStripMenuItem("Swap TVs", null, (_, _) => Switch(_bay.SwapAsync));
+        _trayBoth = new ToolStripMenuItem(ShowBoth, null, (_, _) => Switch(_bay.ToggleBothAsync));
+        menu.Items.AddRange([_traySwap, _trayBoth]);
         menu.Items.Add("Shut Down && Lock", null, (_, _) => ShutDown());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
@@ -63,18 +66,19 @@ public sealed class MainForm : DarkForm
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        RegisterHotkey();
+        RegisterHotkeys();
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        _hotkey.Unregister();
+        UnregisterHotkeys();
         base.OnHandleDestroyed(e);
     }
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WindowTools.WM_HOTKEY && m.WParam == _hotkey.Id) Swap();
+        if (m.Msg == WindowTools.WM_HOTKEY && m.WParam == _hotkey.Id) Switch(_bay.SwapAsync);
+        else if (m.Msg == WindowTools.WM_HOTKEY && m.WParam == _bothHotkey.Id) Switch(_bay.ToggleBothAsync);
         else if (m.Msg == WindowTools.WM_DISPLAYCHANGE) { _refresh.Stop(); _refresh.Start(); }
         base.WndProc(ref m);
     }
@@ -117,32 +121,35 @@ public sealed class MainForm : DarkForm
         {
             var screens = _bay.GetScreens();
             _map.Screens = screens;
+            _both.Text = _trayBoth.Text = screens.LaunchMonitorSide == TvSide.Both ? ShowOne : ShowBoth;
             var missing = screens.Missing();
             SetStatus(_note != "" ? _note
                 : missing.Count > 0 ? $"Not found: {string.Join(", ", missing)}. Check Settings."
-                : screens.LaunchMonitorSide is { } side ? $"Launch monitor software is on the {side.ToString().ToLowerInvariant()} TV."
+                : screens.LaunchMonitorSide is { } side ? $"Launch monitor software is on {Describe(side)}."
                 : "The screens are not in the golf bay layout yet. Start Golf Bay sets them up.");
         }
         catch (DisplayException ex) { SetStatus(ex.Message); }
     }
 
+    private static string Describe(TvSide side) => side == TvSide.Both ? "both TVs" : $"the {side.ToString().ToLowerInvariant()} TV";
+
     private async void Run(Func<Task> action, string status)
     {
-        _start.Enabled = _swap.Enabled = false;
+        _start.Enabled = _swap.Enabled = _both.Enabled = false;
         _note = "";
         SetStatus(status);
         try { await action(); RefreshScreens(); }
         catch (Exception ex) { RefreshScreens(); ShowMain(); ShowError(ex); }
-        finally { _start.Enabled = _swap.Enabled = true; }
+        finally { _start.Enabled = _swap.Enabled = _both.Enabled = true; }
     }
 
-    private void Swap()
+    private void Switch(Func<Task<TvSide?>> change)
     {
         if (!_swap.Enabled) return;
         Run(async () =>
         {
-            if (await _bay.SwapAsync() is { } side) Overlay.Toast($"Launch monitor on {side.ToString().ToLowerInvariant()} TV", _bay.GetScreens().Tv(side)!.Bounds);
-        }, "Swapping TVs...");
+            if (await change() is { } side) Overlay.Toast("Launch monitor on " + Describe(side), _bay.GetScreens().Tv(side)!.Bounds);
+        }, "Switching the TVs...");
     }
 
     private void Identify()
@@ -153,30 +160,43 @@ public sealed class MainForm : DarkForm
 
     private void OpenSettings()
     {
-        _hotkey.Unregister(); // so the current combination can be typed into the hotkey box
+        UnregisterHotkeys(); // so the current combinations can be typed into the hotkey boxes
         try
         {
             using var form = new SettingsForm(_bay);
             form.ShowDialog(this);
         }
         catch (DisplayException ex) { ShowError(ex); }
-        RegisterHotkey();
         ShowHotkey();
+        RegisterHotkeys();
         RefreshScreens();
     }
 
-    private void RegisterHotkey()
+    private void RegisterHotkeys()
     {
-        if (_hotkey.Register(Handle, _bay.Settings.SwapHotkey)) return;
-        Log.Write("Hotkey is already in use: " + Hotkey.Describe(_bay.Settings.SwapHotkey));
-        BeginInvoke(() => _swap.Detail = "Hotkey is used by another program. Change it in Settings.");
+        Register(_hotkey, _bay.Settings.SwapHotkey, _swap);
+        Register(_bothHotkey, _bay.Settings.BothHotkey, _both);
+
+        void Register(Hotkey hotkey, Keys keys, FlatButton button)
+        {
+            if (hotkey.Register(Handle, keys)) return;
+            Log.Write("Hotkey is already in use: " + Hotkey.Describe(keys));
+            BeginInvoke(() => button.Detail = "Hotkey in use. See Settings.");
+        }
+    }
+
+    private void UnregisterHotkeys()
+    {
+        _hotkey.Unregister();
+        _bothHotkey.Unregister();
     }
 
     private void ShowHotkey()
     {
-        string keys = Hotkey.Describe(_bay.Settings.SwapHotkey);
-        _swap.Detail = "Hotkey: " + keys;
-        _traySwap.ShortcutKeyDisplayString = keys;
+        _traySwap.ShortcutKeyDisplayString = Hotkey.Describe(_bay.Settings.SwapHotkey);
+        _trayBoth.ShortcutKeyDisplayString = Hotkey.Describe(_bay.Settings.BothHotkey);
+        _swap.Detail = "Hotkey: " + _traySwap.ShortcutKeyDisplayString;
+        _both.Detail = "Hotkey: " + _trayBoth.ShortcutKeyDisplayString;
     }
 
     private void ShutDown()

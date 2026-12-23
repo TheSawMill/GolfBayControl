@@ -27,7 +27,8 @@ internal static class Generator
             {
                 main.Controls.OfType<BayMap>().Single().Screens = Sample();
                 main.Controls.OfType<Label>().ElementAt(1).Text = "Launch monitor software is on the left TV.";
-                foreach (var b in main.Controls.OfType<FlatButton>().Where(b => b.Text == "Swap TVs")) { b.Detail = "Hotkey: Ctrl + Alt + T"; b.Invalidate(); }
+                foreach (var b in main.Controls.OfType<FlatButton>())
+                    b.Detail = b.Text switch { "Swap TVs" => "Hotkey: Ctrl + Alt + T", "Show on Both TVs" or "Back to One TV" => "Hotkey: Ctrl + Alt + B", _ => b.Detail };
             });
         using (var help = new HelpForm(settings)) Capture(help, Path.Combine(docs, "help.png"));
         using (var setup = new SetupForm(new Installer(), uninstall: false))
