@@ -12,6 +12,8 @@ public sealed class GolfBay(AppSettings settings)
     /// <summary>ProTee Labs moves back to its last position while loading, so new windows are held in place for this long.</summary>
     private static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(45);
 
+    private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(45);
+
     private readonly SemaphoreSlim _switching = new(1, 1);
     private CancellationTokenSource? _placement;
 
@@ -71,16 +73,26 @@ public sealed class GolfBay(AppSettings settings)
         Arrange();
     }
 
-    /// <summary>Sets up the screens, starts whatever is not running yet and puts each program on its screen.</summary>
-    public async Task StartAsync()
+    /// <summary>
+    /// Turns on the TVs, sets up the screens, starts whatever is not running yet and puts each program on its screen.
+    /// Returns a note for the user if a TV could not be turned on, otherwise an empty string.
+    /// </summary>
+    public async Task<string> StartAsync(Action<string> status)
     {
         var missing = new[] { Settings.ProTeePath, Settings.GsProPath }.Where(p => !File.Exists(p)).ToList();
         if (missing.Count > 0)
             throw new FileNotFoundException("Program not found:\n" + string.Join("\n", missing) + "\n\nSet the correct location in Settings.");
 
-        if (!await _switching.WaitAsync(0)) return;
+        if (!await _switching.WaitAsync(0)) return "";
+        string note = "";
         try
         {
+            if (Settings.PowerTvs.Count > 0) status("Turning on the TVs...");
+            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10))));
+            note = PowerNote(results);
+            await WaitForScreensAsync(justTurnedOn: results.Contains(PowerResult.TurnedOn), status);
+
+            status("Starting ProTee Labs and GSPro...");
             await Task.Run(() =>
             {
                 ApplyKeepingWindows(GetScreens().LaunchMonitorSide ?? TvSide.Left);
@@ -92,8 +104,42 @@ public sealed class GolfBay(AppSettings settings)
                 Launch(Settings.GsProPath);
             });
         }
+        catch (DisplayException ex) when (note != "") { throw new DisplayException(ex.Message + "\n\n" + note); }
         finally { _switching.Release(); }
         Arrange();
+        return note;
+    }
+
+    public static string PowerNote(IReadOnlyCollection<PowerResult> results)
+    {
+        static string Tvs(int n) => n == 1 ? "A TV" : $"{n} TVs";
+        int refused = results.Count(r => r == PowerResult.Refused), lost = results.Count(r => r == PowerResult.NotFound);
+        return refused > 0 ? $"{Tvs(refused)} refused to turn on. On the TV, set Control by mobile apps to Enabled."
+            : lost > 0 ? $"{Tvs(lost)} did not answer on the network and may still be off." : "";
+    }
+
+    /// <summary>
+    /// Gives screens time to appear, whether the app or a person turned them on. A TV that was just turned on can
+    /// drop off and return, so the list must also hold still for a moment.
+    /// </summary>
+    private async Task WaitForScreensAsync(bool justTurnedOn, Action<string> status)
+    {
+        var start = DateTime.UtcNow;
+        var steadySince = start;
+        string last = "";
+        while (DateTime.UtcNow - start < ScreenWait)
+        {
+            var (missing, state) = await Task.Run(() =>
+            {
+                var displays = DisplayService.GetDisplays();
+                return (BayScreens.Resolve(Settings, displays).Missing(), string.Join("|", displays.Select(d => d.Id + d.Desktop).Order()));
+            });
+            if (state != last) (last, steadySince) = (state, DateTime.UtcNow);
+            bool steady = !justTurnedOn || (DateTime.UtcNow - start > TimeSpan.FromSeconds(8) && DateTime.UtcNow - steadySince > TimeSpan.FromSeconds(3));
+            if (missing.Count == 0 && steady) return;
+            status(missing.Count > 0 ? $"Waiting for: {string.Join(", ", missing)}. Turn it on if it is off." : "Waiting for the TVs to finish starting...");
+            await Task.Delay(500);
+        }
     }
 
     /// <summary>Places golf windows that are open now and any that open in the next few minutes. After a short hold they can be moved freely.</summary>

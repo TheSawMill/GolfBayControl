@@ -15,7 +15,7 @@ public sealed class HelpForm : DarkForm
         AddLabel("Version " + Application.ProductVersion, 113, 58, 500, 24, color: Theme.Muted);
 
         int y = 108;
-        Topic("Start Golf Bay", "Sets up the screens, opens ProTee Labs on the TV and GSPro on the projector. Programs that are already open are left running.");
+        Topic("Start Golf Bay", "Turns on the TVs chosen in Settings, sets up the screens, opens ProTee Labs on the TV and GSPro on the projector. Programs that are already open are left running.");
         Topic("Swap TVs", $"Moves the launch monitor software to the other TV. The TV it leaves mirrors the desk monitor. {Hotkey.Describe(settings.SwapHotkey)} does the same from any program.");
         Topic("Shut Down & Lock", "Asks every open program to close, then locks the computer. If one stays open, for example to save work, you choose what happens.");
         Topic("Left and right reversed?", "Open Settings and use Identify Screens, then Reverse Left / Right. Do the same after moving a TV to another port.");

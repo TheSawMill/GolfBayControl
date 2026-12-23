@@ -8,9 +8,10 @@ public sealed class SettingsForm : DarkForm
     private readonly AppSettings _edit;
     private readonly ComboBox _left, _right, _projector, _monitor;
     private readonly TextBox _proTee, _gsPro, _hotkeyBox;
+    private readonly Label _power;
     private Keys _keys;
 
-    public SettingsForm(GolfBay bay) : base("Settings", 680, 580)
+    public SettingsForm(GolfBay bay) : base("Settings", 680, 660)
     {
         _bay = bay;
         _edit = bay.Settings.Clone();
@@ -32,20 +33,26 @@ public sealed class SettingsForm : DarkForm
             (_left.SelectedIndex, _right.SelectedIndex) = (_right.SelectedIndex, _left.SelectedIndex), 9.5f);
         AddButton("Repair Layout", Theme.PanelLight, 490, 226, 166, 36, Repair, 9.5f);
 
-        AddLabel("Swap hotkey", 24, 284, 400, 30, 14, true);
-        AddLabel("Press keys", 24, 322, 120, 28, color: Theme.Muted);
-        _hotkeyBox = AddTextBox(Hotkey.Describe(_keys), 322, 250);
+        AddLabel("TV power", 24, 284, 400, 30, 14, true);
+        _power = AddLabel("", 24, 320, 456, 28, color: Theme.Muted);
+        _power.AutoEllipsis = true;
+        AddButton("Choose TVs", Theme.PanelLight, 490, 316, 166, 36, ChooseTvs, 9.5f);
+        ShowPower();
+
+        AddLabel("Swap hotkey", 24, 364, 400, 30, 14, true);
+        AddLabel("Press keys", 24, 402, 120, 28, color: Theme.Muted);
+        _hotkeyBox = AddTextBox(Hotkey.Describe(_keys), 402, 250);
         _hotkeyBox.ReadOnly = true;
         _hotkeyBox.AccessibleName = "Swap hotkey";
         _hotkeyBox.KeyDown += CaptureHotkey;
-        AddLabel("Click the box, then press the combination.", 412, 322, 250, 28, 9, color: Theme.Muted);
+        AddLabel("Click the box, then press the combination.", 412, 402, 250, 28, 9, color: Theme.Muted);
 
-        AddLabel("Programs", 24, 366, 400, 30, 14, true);
-        _proTee = AddProgram("ProTee Labs", 404, _edit.ProTeePath);
-        _gsPro = AddProgram("GSPro", 442, _edit.GsProPath);
+        AddLabel("Programs", 24, 446, 400, 30, 14, true);
+        _proTee = AddProgram("ProTee Labs", 484, _edit.ProTeePath);
+        _gsPro = AddProgram("GSPro", 522, _edit.GsProPath);
 
-        AddButton("Save", Theme.AccentDark, 416, 520, 115, 40, Save);
-        var cancel = AddButton("Cancel", Theme.PanelLight, 541, 520, 115, 40, Close);
+        AddButton("Save", Theme.AccentDark, 416, 600, 115, 40, Save);
+        var cancel = AddButton("Cancel", Theme.PanelLight, 541, 600, 115, 40, Close);
         CancelButton = cancel;
         FinishLayout();
 
@@ -94,6 +101,18 @@ public sealed class SettingsForm : DarkForm
         if (!Hotkey.IsValid(e.KeyData)) return;
         _keys = e.KeyData;
         _hotkeyBox.Text = Hotkey.Describe(_keys);
+    }
+
+    private void ShowPower() => _power.Text = _edit.PowerTvs.Count == 0
+        ? "Start Golf Bay does not turn on any TVs."
+        : "Start Golf Bay turns on: " + string.Join(", ", _edit.PowerTvs.Select(t => t.Name));
+
+    private void ChooseTvs()
+    {
+        using var form = new TvPowerForm(_edit.PowerTvs);
+        if (form.ShowDialog(this) != DialogResult.OK) return;
+        _edit.PowerTvs = form.Selected;
+        ShowPower();
     }
 
     private static DisplayInfo? Picked(ComboBox box) => box.SelectedItem as DisplayInfo;

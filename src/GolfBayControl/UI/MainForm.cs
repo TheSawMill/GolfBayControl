@@ -12,6 +12,7 @@ public sealed class MainForm : DarkForm
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _traySwap;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 700 };
+    private string _note = "";
     private bool _exiting, _toldAboutTray;
 
     public MainForm(GolfBay bay) : base("Golf Bay Control", 760, 604)
@@ -24,7 +25,7 @@ public sealed class MainForm : DarkForm
 
         _map = Add(new BayMap(), 24, 92, 712, 238);
 
-        _start = AddButton("Start Golf Bay", Theme.AccentDark, 24, 348, 712, 66, () => Run(_bay.StartAsync, "Starting ProTee Labs and GSPro..."), 15);
+        _start = AddButton("Start Golf Bay", Theme.AccentDark, 24, 348, 712, 66, () => Run(async () => _note = await _bay.StartAsync(SetStatus), "Starting..."), 15);
         _start.Detail = "ProTee Labs on the TV, GSPro on the projector";
         _swap = AddButton("Swap TVs", Theme.Blue, 24, 426, 350, 66, Swap, 13);
         var shutdown = AddButton("Shut Down & Lock", Theme.Danger, 386, 426, 350, 66, ShutDown, 13);
@@ -48,7 +49,7 @@ public sealed class MainForm : DarkForm
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
         _tray = new NotifyIcon { Icon = Icon, Text = "Golf Bay Control", ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowMain();
-        _refresh.Tick += (_, _) => { _refresh.Stop(); RefreshScreens(); };
+        _refresh.Tick += (_, _) => { _refresh.Stop(); if (_start.Enabled) RefreshScreens(); };
         ShowHotkey();
     }
 
@@ -117,7 +118,8 @@ public sealed class MainForm : DarkForm
             var screens = _bay.GetScreens();
             _map.Screens = screens;
             var missing = screens.Missing();
-            SetStatus(missing.Count > 0 ? $"Not found: {string.Join(", ", missing)}. Check Settings."
+            SetStatus(_note != "" ? _note
+                : missing.Count > 0 ? $"Not found: {string.Join(", ", missing)}. Check Settings."
                 : screens.LaunchMonitorSide is { } side ? $"Launch monitor software is on the {side.ToString().ToLowerInvariant()} TV."
                 : "The screens are not in the golf bay layout yet. Start Golf Bay sets them up.");
         }
@@ -127,6 +129,7 @@ public sealed class MainForm : DarkForm
     private async void Run(Func<Task> action, string status)
     {
         _start.Enabled = _swap.Enabled = false;
+        _note = "";
         SetStatus(status);
         try { await action(); RefreshScreens(); }
         catch (Exception ex) { RefreshScreens(); ShowMain(); ShowError(ex); }

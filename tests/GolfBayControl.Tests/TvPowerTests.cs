@@ -1,0 +1,89 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using GolfBayControl.Core;
+using Xunit;
+
+namespace GolfBayControl.Tests;
+
+public class TvPowerTests
+{
+    private static string Info(string power, string control = "enabled") =>
+        $"<device-info><serial-number>S1</serial-number><user-device-name>Bay TV</user-device-name><model-name>M</model-name><is-tv>true</is-tv>" +
+        $"<network-type>wifi</network-type><wifi-mac>aa:bb:cc:dd:ee:ff</wifi-mac><power-mode>{power}</power-mode><ecp-setting-mode>{control}</ecp-setting-mode></device-info>";
+
+    /// <summary>A pretend TV on this computer. Records what it was asked.</summary>
+    private sealed class FakeTv : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        public List<string> Requests { get; } = [];
+        public string Address => _listener.LocalEndpoint.ToString()!;
+
+        public FakeTv(string info, string powerStatus)
+        {
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        using var client = await _listener.AcceptTcpClientAsync();
+                        var buffer = new byte[4096];
+                        int n = await client.GetStream().ReadAsync(buffer);
+                        string line = Encoding.ASCII.GetString(buffer, 0, n).Split("\r\n")[0];
+                        lock (Requests) Requests.Add(line);
+                        bool post = line.StartsWith("POST");
+                        string body = post ? "" : info;
+                        await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(
+                            $"HTTP/1.1 {(post ? powerStatus : "200 OK")}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+                    }
+                }
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException) { }
+            });
+        }
+
+        public void Dispose() => _listener.Stop();
+    }
+
+    [Theory]
+    [InlineData("Ready", "200 OK", PowerResult.TurnedOn, true)]
+    [InlineData("Ready", "403 Forbidden", PowerResult.Refused, true)]
+    [InlineData("PowerOn", "200 OK", PowerResult.AlreadyOn, false)] // a TV that is on is left alone
+    public async Task TurnsOnOnlyWhatIsOff(string power, string reply, PowerResult expected, bool asked)
+    {
+        using var tv = new FakeTv(Info(power), reply);
+        var result = await TvPower.TurnOnAsync(new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address }, TimeSpan.Zero);
+        Assert.Equal(expected, result);
+        Assert.Equal(asked, tv.Requests.Any(r => r.StartsWith("POST /keypress/PowerOn ")));
+    }
+
+    [Fact]
+    public void ReadsDeviceInfo()
+    {
+        var info = RokuInfo.Parse(Info("Ready", "limited"), "1.2.3.4:8060")!;
+        Assert.Equal(("S1", "Bay TV", "aa:bb:cc:dd:ee:ff"), (info.Serial, info.Name, info.Mac));
+        Assert.True(info.IsTv);
+        Assert.False(info.IsOn || info.AllowsControl);
+        Assert.Null(RokuInfo.Parse("not xml", ""));
+        Assert.Null(RokuInfo.Parse("<device-info/>", ""));
+    }
+
+    [Fact]
+    public void BuildsWakePacket()
+    {
+        byte[] packet = TvPower.WakePacket("aa:bb:cc:dd:ee:ff")!;
+        Assert.Equal(102, packet.Length);
+        Assert.Equal([0xFF, 0xAA, 0xBB], packet[5..8]);
+        Assert.Null(TvPower.WakePacket(""));
+        Assert.Null(TvPower.WakePacket("zz:bb:cc:dd:ee:ff"));
+    }
+
+    [Fact]
+    public void ExplainsPowerProblems()
+    {
+        Assert.Equal("", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.AlreadyOn]));
+        Assert.StartsWith("2 TVs refused", GolfBay.PowerNote([PowerResult.Refused, PowerResult.Refused]));
+        Assert.StartsWith("A TV did not answer", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.NotFound]));
+    }
+}

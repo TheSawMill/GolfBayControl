@@ -1,0 +1,166 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace GolfBayControl.Core;
+
+/// <summary>A Roku TV that Start Golf Bay may turn on. Found by serial number, since its address can change.</summary>
+public sealed class PowerTv
+{
+    public string Serial { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Last known address and port.</summary>
+    public string Address { get; set; } = "";
+    public string Mac { get; set; } = "";
+}
+
+public enum PowerResult { AlreadyOn, TurnedOn, Refused, NotFound }
+
+/// <summary>What a Roku reports about itself.</summary>
+public sealed record RokuInfo(string Serial, string Name, string Model, string Address, string Mac, bool IsTv, bool IsOn, bool AllowsControl)
+{
+    public override string ToString() => $"{Name}  ·  S/N {Serial}  ·  {Mac}" + (AllowsControl ? "" : "  (blocked on TV)");
+
+    public PowerTv ToPowerTv() => new() { Serial = Serial, Name = Name, Address = Address, Mac = Mac };
+
+    public static RokuInfo? Parse(string xml, string address)
+    {
+        XElement? root;
+        try { root = XDocument.Parse(xml).Root; }
+        catch (XmlException) { return null; }
+        string Get(string name) => root?.Element(name)?.Value.Trim() ?? "";
+        if (Get("serial-number") == "") return null;
+        string First(params string[] names) => names.Select(Get).FirstOrDefault(v => v != "") ?? "";
+        return new RokuInfo(Get("serial-number"), First("user-device-name", "friendly-device-name", "model-name"), Get("model-name"), address,
+            Get("network-type") == "ethernet" ? First("ethernet-mac", "wifi-mac") : First("wifi-mac", "ethernet-mac"),
+            Get("is-tv") == "true", Get("power-mode") == "PowerOn", Get("ecp-setting-mode") is not ("limited" or "disabled"));
+    }
+}
+
+/// <summary>
+/// Turns on the chosen Roku TVs over the local network. This is the app's only network use: which TV is
+/// left or right is always decided by the graphics card connection.
+/// </summary>
+public static class TvPower
+{
+    private const int Port = 8060;
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 256 * 1024
+    };
+
+    /// <summary>Asks Roku devices on the local network to identify themselves and returns the TVs among them.</summary>
+    public static async Task<List<RokuInfo>> FindTvsAsync()
+    {
+        var answers = await Task.WhenAll(LocalAddresses().Select(SearchAsync));
+        var infos = await Task.WhenAll(answers.SelectMany(a => a).Distinct().Select(ip => GetInfoAsync($"{ip}:{Port}")));
+        return [.. infos.OfType<RokuInfo>().Where(i => i.IsTv).DistinctBy(i => i.Serial).OrderBy(i => i.Name)];
+    }
+
+    /// <summary>Asks one address directly, for a TV that does not answer the search. Null if it is not a Roku TV.</summary>
+    public static async Task<RokuInfo?> FindAtAsync(string ip) =>
+        IPAddress.TryParse(ip.Trim(), out var address) && address.AddressFamily == AddressFamily.InterNetwork
+        && await GetInfoAsync($"{address}:{Port}") is { IsTv: true } tv ? tv : null;
+
+    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime)
+    {
+        var info = await LocateAsync(tv, wakeTime);
+        PowerResult result;
+        if (info is null) result = PowerResult.NotFound;
+        else if (info.IsOn) result = PowerResult.AlreadyOn;
+        else
+        {
+            try
+            {
+                using var response = await Http.PostAsync($"http://{info.Address}/keypress/PowerOn", null);
+                result = response.IsSuccessStatusCode ? PowerResult.TurnedOn : PowerResult.Refused;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { result = PowerResult.NotFound; }
+        }
+        Log.Write($"TV power: {tv.Name} -> {result}");
+        return result;
+    }
+
+    private static async Task<RokuInfo?> LocateAsync(PowerTv tv, TimeSpan wakeTime)
+    {
+        async Task<RokuInfo?> AtLastAddress() =>
+            tv.Address != "" && await GetInfoAsync(tv.Address) is { } i && i.Serial == tv.Serial ? i : null;
+
+        if (await AtLastAddress() is { } awake) return awake;
+
+        // In deep standby the TV only listens for a wake-up packet, then needs a few seconds.
+        var deadline = DateTime.UtcNow + wakeTime;
+        while (DateTime.UtcNow < deadline)
+        {
+            await WakeAsync(tv.Mac);
+            if (await AtLastAddress() is { } woken) return woken;
+            await Task.Delay(1000);
+        }
+        return (await FindTvsAsync()).FirstOrDefault(i => i.Serial == tv.Serial); // its address may have changed
+    }
+
+    private static async Task<RokuInfo?> GetInfoAsync(string address)
+    {
+        try { return RokuInfo.Parse(await Http.GetStringAsync($"http://{address}/query/device-info"), address); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException) { return null; }
+    }
+
+    private static async Task<List<IPAddress>> SearchAsync(IPAddress local)
+    {
+        var found = new List<IPAddress>();
+        try
+        {
+            using var udp = new UdpClient(new IPEndPoint(local, 0));
+            byte[] request = Encoding.ASCII.GetBytes(
+                "M-SEARCH * HTTP/1.1\r\nHost: 239.255.255.250:1900\r\nMan: \"ssdp:discover\"\r\nST: roku:ecp\r\nMX: 2\r\n\r\n");
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            var asking = AskAsync();
+            try { while (true) found.Add((await udp.ReceiveAsync(stop.Token)).RemoteEndPoint.Address); }
+            finally { await asking; }
+
+            // Spread out, because TVs on Wi-Fi often sleep through a single request.
+            async Task AskAsync()
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    await udp.SendAsync(request, new IPEndPoint(IPAddress.Parse("239.255.255.250"), 1900));
+                    await Task.Delay(900);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or SocketException) { }
+        return found;
+    }
+
+    private static async Task WakeAsync(string mac)
+    {
+        if (WakePacket(mac) is not { } packet) return;
+        foreach (var local in LocalAddresses())
+        {
+            try
+            {
+                using var udp = new UdpClient(new IPEndPoint(local, 0)) { EnableBroadcast = true };
+                await udp.SendAsync(packet, new IPEndPoint(IPAddress.Broadcast, 9));
+            }
+            catch (SocketException) { }
+        }
+    }
+
+    /// <summary>Wake-on-LAN: six FF bytes, then the MAC address sixteen times.</summary>
+    public static byte[]? WakePacket(string mac)
+    {
+        string hex = mac.Replace(":", "").Replace("-", "");
+        if (hex.Length != 12 || !hex.All(char.IsAsciiHexDigit)) return null;
+        byte[] address = Convert.FromHexString(hex);
+        return [.. Enumerable.Repeat((byte)0xFF, 6), .. Enumerable.Repeat(address, 16).SelectMany(b => b)];
+    }
+
+    private static List<IPAddress> LocalAddresses() =>
+        [.. NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork)];
+}
