@@ -101,6 +101,7 @@ public sealed class GolfBay(AppSettings settings)
                 if (running.Any(IsGsPro)) return;
                 var displays = DisplayService.GetDisplays();
                 if (BayScreens.Resolve(Settings, displays).Projector is { Active: true } projector) GsProMonitor.Select(displays, projector);
+                GsProMonitor.UseBorderless(Settings.GsProPath);
                 Launch(Settings.GsProPath);
             });
         }
@@ -185,8 +186,8 @@ public sealed class GolfBay(AppSettings settings)
 
             if (IsGame(w.ProcessName))
             {
-                // Exclusive full screen: it opens in the right place by itself (see GsProMonitor), but Windows
-                // minimises it when its connector window opens. Limited, so it cannot fight someone at the desk.
+                // It opens in the right place by itself (see GsProMonitor). If it was started elsewhere in exclusive
+                // full screen, Windows minimises it when its connector window opens. Limited, so it cannot fight someone at the desk.
                 if (WindowTools.IsMinimized(w))
                 {
                     if (placement!.Restores++ < 3) RestoreGame(w);

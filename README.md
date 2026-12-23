@@ -71,7 +71,7 @@ This is the only thing the app uses the network for. The projector cannot be tur
 | Screens are mixed up | Turn on both TVs and the projector, then use **Repair Layout** in Settings |
 | Hotkey does nothing | Another program uses it. Choose a different one in Settings |
 | A program does not move to its screen | It may run as administrator, which stops other programs from moving it |
-| GSPro minimises when you click another screen | GSPro does this in exclusive full screen. Its windowed or borderless mode avoids it. Start and Swap bring GSPro back |
+| GSPro minimises when you click another screen | It is in exclusive full screen. Close GSPro and open it with **Start Golf Bay**, which sets it to borderless full screen |
 | Something else | **Help > Open Log**, or `%LOCALAPPDATA%\GolfBayControl\app.log` |
 
 Shut Down & Lock never force closes a program by itself. If one is still open after 30 seconds, it asks whether to keep waiting, force close it or lock anyway. Programs that only have a tray icon are left running.

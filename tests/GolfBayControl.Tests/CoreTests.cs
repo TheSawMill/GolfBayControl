@@ -101,6 +101,17 @@ public class ScreenTests
         Assert.Equal(0, GsProMonitor.NumberOf(displays, screens["mirror"]));
     }
 
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(1, 1)] // a normal window is the user's choice
+    [InlineData(0, 0)]
+    public void MakesGsProBorderless(int before, int after)
+    {
+        static string Settings(int mode) =>
+            $$"""{"Fields":[{"ID":"resolution","Type":7,"IntValues":[2]},{"ID":"windowMode","Type":7,"IntValues":[{{mode}}],"FloatValues":[]},{"ID":"gfxQuality","Type":7,"IntValues":[2]}]}""";
+        Assert.Equal(Settings(after), GsProMonitor.ToBorderless(Settings(before)));
+    }
+
     [Fact]
     public void ParsesEdidSerials()
     {

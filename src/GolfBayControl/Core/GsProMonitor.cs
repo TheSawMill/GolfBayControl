@@ -1,35 +1,61 @@
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace GolfBayControl.Core;
 
 /// <summary>
-/// GSPro is a Unity game in exclusive full screen: it opens on the monitor number saved in its own
-/// settings and pulls its window back there if it is moved. The number of a screen can change
-/// whenever the layout does, so it is worked out and stored just before GSPro starts.
+/// Prepares GSPro's own display settings just before it starts. It must be closed at that point, since it writes
+/// them when it exits. GSPro opens on the monitor number Unity saved in the registry, and the number of a screen
+/// can change whenever the layout does.
 /// </summary>
-public static class GsProMonitor
+public static partial class GsProMonitor
 {
     private const string SettingsKey = @"Software\GSPro\GSPro";
-    private const string ValuePrefix = "UnitySelectMonitor_";
+    private const string MonitorValue = "UnitySelectMonitor_"; // Unity adds a hash
 
-    /// <summary>Must be called while GSPro is closed, since it writes its settings when it exits.</summary>
     public static void Select(IReadOnlyList<DisplayInfo> displays, DisplayInfo projector)
     {
         try
         {
             int number = NumberOf(displays, projector);
             using var key = Registry.CurrentUser.OpenSubKey(SettingsKey, writable: true);
-            // Missing until GSPro has been run once; it then opens on the primary screen.
-            string? name = key?.GetValueNames().FirstOrDefault(n => n.StartsWith(ValuePrefix, StringComparison.Ordinal));
-            if (number < 0 || key is null || name is null || key.GetValue(name) is not int current || current == number) return;
+            string? name = key?.GetValueNames().FirstOrDefault(n => n.StartsWith(MonitorValue, StringComparison.Ordinal));
+            if (number < 0 || name is null || key!.GetValue(name) is not int current || current == number) return;
             key.SetValue(name, number, RegistryValueKind.DWord);
-            Log.Write($"GSPro monitor setting: {current} -> {number} (projector)");
+            Log.Write($"GSPro monitor: {current} -> {number}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             Log.Write("Could not choose the GSPro monitor: " + ex.Message);
         }
     }
+
+    /// <summary>
+    /// Changes GSPro from exclusive to borderless full screen. In exclusive mode Windows minimises it as soon as
+    /// anything on another screen is clicked. Unity's own saved mode has no effect, because GSPro applies this file.
+    /// </summary>
+    public static void UseBorderless(string launcherPath)
+    {
+        string file = Path.Combine(Path.GetDirectoryName(launcherPath) ?? "", @"Core\GSPv4\GSPro_Data\Settings.GSPro.json");
+        try
+        {
+            if (!File.Exists(file)) return;
+            string text = File.ReadAllText(file), changed = ToBorderless(text);
+            if (changed == text) return;
+            File.WriteAllText(file, changed);
+            Log.Write("GSPro window mode: exclusive -> borderless full screen");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("Could not set GSPro to borderless full screen: " + ex.Message);
+        }
+    }
+
+    /// <summary>Measured with GSPro: 0 is borderless full screen, 1 a normal window, 2 exclusive. Only 2 is changed.</summary>
+    public static string ToBorderless(string settings) => ExclusiveMode().Replace(settings, "${1}0");
+
+    [GeneratedRegex("""("ID"\s*:\s*"windowMode"[^{}]*?"IntValues"\s*:\s*\[\s*)2(?=\s*\])""")]
+    private static partial Regex ExclusiveMode();
 
     /// <summary>
     /// The primary desktop (at 0,0) is 0 and the others follow in Windows' display path order, which is how
