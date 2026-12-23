@@ -52,11 +52,11 @@ public sealed record BayScreens(DisplayInfo? Projector, DisplayInfo? Monitor, Di
     }
 
     /// <summary>
-    /// With the projector off, Windows picks its own main screen. That can be a TV that is off too, because the PC
-    /// still sees a Roku TV in standby. The main screen is always the one at 0,0.
+    /// The PC still sees a Roku TV in standby, so with the projector off Windows would keep desktops on TVs that are
+    /// off, and lose windows there. Then the TVs should mirror the desk monitor, which leaves a single desktop.
     /// </summary>
-    public bool DeskShouldBecomeMain =>
-        Projector is not { Active: true } && Monitor is { Active: true } monitor && monitor.Bounds.Location != Point.Empty;
+    public bool NeedsDeskLayout => Projector is not { Active: true } && Monitor is { Active: true } monitor &&
+        new[] { Left, Right }.Any(tv => tv is { Active: true } && tv.Desktop != monitor.Desktop);
 
     public IReadOnlyList<string> Missing()
     {
@@ -172,17 +172,9 @@ public static class DisplayService
             SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "switch the TV");
     }
 
-    /// <summary>Makes a screen the main one and keeps the arrangement. Windows remembers it for the screens connected now.</summary>
-    public static void MakeMain(DisplayInfo screen)
-    {
-        var (paths, modes) = Query(QDC_ONLY_ACTIVE_PATHS);
-        var source = paths[IndexOf(paths, screen.Id)].Source;
-        var origin = modes.First(m => m.Type == MODE_SOURCE && m.Id == source.Id && Same(m.AdapterId, source.AdapterId));
-        for (int i = 0; i < modes.Length; i++)
-            if (modes[i].Type == MODE_SOURCE) (modes[i].X, modes[i].Y) = (modes[i].X - origin.X, modes[i].Y - origin.Y);
-        Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
-            SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "change the main screen");
-    }
+    /// <summary>One desktop for everything: the TVs mirror the desk monitor. Windows remembers it for the screens connected now.</summary>
+    public static void ApplyDeskLayout(BayScreens screens) =>
+        SetDesktops([.. new[] { screens.Monitor, screens.Left, screens.Right }.OfType<DisplayInfo>().Where(s => s.Active).Select(s => (s, 0u))]);
 
     /// <summary>Creates the bay layout from any starting point, e.g. after a TV was off or Windows extended everything.</summary>
     public static void RebuildLayout(BayScreens screens, TvSide side)
@@ -191,11 +183,13 @@ public static class DisplayService
         uint otherGroup = side == TvSide.Both ? 2u : 1u;
         var main = side == TvSide.Both ? TvSide.Right : side;
         // This order decides how programs number the screens, so it is always the same.
-        (DisplayInfo Screen, uint Group)[] wanted =
-        [
-            (screens.Projector!, 0), (screens.Monitor!, 1), (screens.Tv(other)!, otherGroup), (screens.Tv(main)!, 2)
-        ];
+        SetDesktops([(screens.Projector!, 0), (screens.Monitor!, 1), (screens.Tv(other)!, otherGroup), (screens.Tv(main)!, 2)]);
+        ArrangeDesktops(screens, side);
+    }
 
+    /// <summary>Uses only these screens. Screens in the same group mirror each other.</summary>
+    private static void SetDesktops((DisplayInfo Screen, uint Group)[] wanted)
+    {
         var all = Query(QDC_ALL_PATHS | QDC_VIRTUAL_MODE_AWARE).Paths;
         var chosen = new List<PathInfo>();
         foreach (var (screen, group) in wanted)
@@ -213,9 +207,8 @@ public static class DisplayService
 
         PathInfo[] result = [.. chosen];
         const uint common = SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_VIRTUAL_MODE_AWARE;
-        Check(SetDisplayConfig((uint)result.Length, result, 0, null, common | SDC_VALIDATE), "build the bay layout");
-        Check(SetDisplayConfig((uint)result.Length, result, 0, null, common | SDC_APPLY | SDC_SAVE_TO_DATABASE), "apply the bay layout");
-        ArrangeDesktops(screens, side);
+        Check(SetDisplayConfig((uint)result.Length, result, 0, null, common | SDC_VALIDATE), "build the layout");
+        Check(SetDisplayConfig((uint)result.Length, result, 0, null, common | SDC_APPLY | SDC_SAVE_TO_DATABASE), "apply the layout");
     }
 
     /// <summary>

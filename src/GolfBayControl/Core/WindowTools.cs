@@ -118,6 +118,16 @@ public static class WindowTools
         return screen.Contains((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
     }
 
+    /// <summary>Moves windows that are not on the only desktop there is back to it.</summary>
+    public static void BringBackLost(Rectangle screen)
+    {
+        foreach (var w in GetAppWindows().Where(w => !IsMinimized(w) && !IsOn(w, screen)))
+        {
+            Log.Write($"Brought back {w.ProcessName}, which was outside the screens");
+            PlaceOn(w, screen, maximize: IsMaximized(w));
+        }
+    }
+
     public static bool IsMinimized(AppWindow w) => IsIconic(w.Handle);
     public static bool IsMaximized(AppWindow w) => IsZoomed(w.Handle);
     public static void Restore(AppWindow w, bool maximized) => ShowWindowAsync(w.Handle, maximized ? SW_SHOWMAXIMIZED : SW_RESTORE);

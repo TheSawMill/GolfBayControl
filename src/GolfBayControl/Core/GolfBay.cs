@@ -21,6 +21,7 @@ public sealed class GolfBay(AppSettings settings)
     private readonly SemaphoreSlim _switching = new(1, 1);
     private CancellationTokenSource? _placement, _settling, _screensOff;
     private TvSide _lastSingle = TvSide.Left;
+    private int _deskFailures;
 
     public AppSettings Settings { get; private set; } = settings;
 
@@ -74,25 +75,29 @@ public sealed class GolfBay(AppSettings settings)
         finally { _switching.Release(); }
     }
 
-    /// <summary>Makes the desk monitor the main screen while the projector is off. Returns whether anything changed.</summary>
-    public async Task<bool> KeepDeskMainAsync()
+    /// <summary>Puts everything on the desk monitor while the projector is off. Returns whether anything changed.</summary>
+    public async Task<bool> KeepDeskLayoutAsync()
     {
-        if (Settings.ProjectorId == "" || !await _switching.WaitAsync(0)) return false;
+        if (Settings.ProjectorId == "" || _deskFailures >= 3 || !await _switching.WaitAsync(0)) return false;
         try
         {
             return await Task.Run(() =>
             {
                 var screens = GetScreens();
-                if (!screens.DeskShouldBecomeMain) return false;
-                DisplayService.MakeMain(screens.Monitor!);
-                Log.Write("The projector is off: made the desk monitor the main screen");
+                if (!screens.NeedsDeskLayout) return false;
+                Log.Write("The projector is off: the TVs now mirror the desk monitor");
+                DisplayService.ApplyDeskLayout(screens);
+                Thread.Sleep(800); // Windows moves the windows itself, but not always all of them
+                WindowTools.BringBackLost(GetScreens().Monitor!.Bounds);
+                // Every attempt makes Windows report a change, which leads back here, so failures must not repeat forever.
+                _deskFailures = GetScreens().NeedsDeskLayout ? _deskFailures + 1 : 0;
                 return true;
             });
         }
         catch (DisplayException ex)
         {
             // Windows can refuse this while the computer is locked. It is tried again after unlocking.
-            Log.Write("Main screen: " + ex.Message);
+            Log.Write("Desk layout: " + ex.Message);
             return false;
         }
         finally { _switching.Release(); }

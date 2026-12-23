@@ -58,7 +58,7 @@ public sealed class MainForm : DarkForm
             _refresh.Stop();
             if (!_start.Enabled) return;
             RefreshScreens();
-            if (await _bay.KeepDeskMainAsync() && !IsDisposed) RefreshScreens();
+            if (await _bay.KeepDeskLayoutAsync() && !IsDisposed) RefreshScreens();
         };
         SystemEvents.SessionSwitch += OnSessionSwitch;
         ShowHotkey();
@@ -138,6 +138,7 @@ public sealed class MainForm : DarkForm
             _both.Text = _trayBoth.Text = screens.LaunchMonitorSide == TvSide.Both ? ShowOne : ShowBoth;
             var missing = screens.Missing();
             SetStatus(_note != "" ? _note
+                : screens is { Projector: not { Active: true }, Monitor.Active: true, NeedsDeskLayout: false } ? "The projector is off, so everything is on the desk monitor."
                 : missing.Count > 0 ? $"Not found: {string.Join(", ", missing)}. Check Settings."
                 : screens.LaunchMonitorSide is { } side ? $"Launch monitor software is on {Describe(side)}."
                 : "The screens are not in the golf bay layout yet. Start Golf Bay sets them up.");

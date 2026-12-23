@@ -157,15 +157,17 @@ public class TvPowerTests
     }
 
     [Theory]
-    [InlineData(false, 3840, true)]
-    [InlineData(false, 0, false)] // is the main screen already
-    [InlineData(true, 3840, false)] // the bay is in use
-    public void MakesTheDeskMonitorMainOnlyWhileTheProjectorIsOff(bool projectorOn, int monitorX, bool expected)
+    [InlineData(false, "L", "R", true)]
+    [InlineData(false, "M", "R", true)]
+    [InlineData(false, "M", "M", false)] // done already
+    [InlineData(false, "", "", false)] // Windows does not use the TVs
+    [InlineData(true, "L", "M", false)] // the bay is in use
+    public void PutsEverythingOnTheDeskOnlyWhileTheProjectorIsOff(bool projectorOn, string left, string right, bool expected)
     {
-        static DisplayInfo Screen(string id, int x, bool on = true) => new(id, id, id, "", on ? id : "", on ? new Rectangle(x, 0, 1920, 1080) : Rectangle.Empty);
-        var tv = Screen("TV", 0);
-        Assert.Equal(expected, new BayScreens(Screen("P", -1920, projectorOn), Screen("M", monitorX), tv, tv).DeskShouldBecomeMain);
-        Assert.Equal(monitorX != 0, new BayScreens(null, Screen("M", monitorX), tv, tv).DeskShouldBecomeMain);
-        Assert.False(new BayScreens(null, Screen("M", 0, false), tv, tv).DeskShouldBecomeMain);
+        static DisplayInfo Screen(string id, string desktop) => new(id, id, id, "", desktop, Rectangle.Empty);
+        var screens = new BayScreens(Screen("P", projectorOn ? "P" : ""), Screen("M", "M"), Screen("L", left), Screen("R", right));
+        Assert.Equal(expected, screens.NeedsDeskLayout);
+        Assert.Equal(left == "L" || right == "R", (screens with { Projector = null }).NeedsDeskLayout);
+        Assert.False((screens with { Monitor = null }).NeedsDeskLayout);
     }
 }
