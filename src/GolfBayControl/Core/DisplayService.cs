@@ -118,7 +118,12 @@ public static class DisplayService
 
         var current = screens.LaunchMonitorSide;
         if (current == side) return;
-        if (current is TvSide.Left or TvSide.Right && side != TvSide.Both)
+        if (current is { } from && (from == TvSide.Both || side == TvSide.Both))
+        {
+            Log.Write($"Switch: launch monitor {from} -> {side}");
+            RepointTv(screens, from, side);
+        }
+        else if (current is not null)
         {
             Log.Write($"Swap: launch monitor -> {side} TV");
             SwapTargets(screens.Left!.Id, screens.Right!.Id);
@@ -143,6 +148,21 @@ public static class DisplayService
         (paths[l].Target, paths[r].Target) = (paths[r].Target, paths[l].Target);
         Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
             SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "swap the TVs");
+    }
+
+    /// <summary>
+    /// Adds a TV to the launch monitor desktop, or gives it back to the desk. Like a swap this changes only which
+    /// desktop the TV shows: a full rebuild would cut its signal, shift every window and make a Roku TV leave the input.
+    /// </summary>
+    private static void RepointTv(BayScreens screens, TvSide from, TvSide to)
+    {
+        var (paths, modes) = Query(QDC_ONLY_ACTIVE_PATHS);
+        // The one TV that changes, and a screen that already shows what it should show.
+        var changing = screens.Tv((from == TvSide.Both ? to : from) == TvSide.Left ? TvSide.Right : TvSide.Left)!;
+        var example = to == TvSide.Both ? screens.Tv(from)! : screens.Monitor!;
+        paths[IndexOf(paths, changing.Id)].Source = paths[IndexOf(paths, example.Id)].Source;
+        Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
+            SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES), "switch the TV");
     }
 
     /// <summary>Creates the bay layout from any starting point, e.g. after a TV was off or Windows extended everything.</summary>

@@ -88,7 +88,10 @@ public static class WindowTools
 
         if (maximize && (style & WS_MAXIMIZEBOX) != 0 && (style & WS_THICKFRAME) != 0)
         {
-            if (IsIconic(w.Handle) || IsZoomed(w.Handle)) ShowWindowAsync(w.Handle, SW_RESTORE);
+            // Twice, because a window that was maximised before it was minimised first comes back maximised. Resizing it
+            // in that state would leave it shrunken while Windows still calls it maximised.
+            if (IsIconic(w.Handle)) ShowWindowAsync(w.Handle, SW_RESTORE);
+            ShowWindowAsync(w.Handle, SW_RESTORE);
             var inner = Rectangle.Inflate(screen, -screen.Width / 10, -screen.Height / 10);
             bool moved = SetWindowPos(w.Handle, IntPtr.Zero, inner.X, inner.Y, inner.Width, inner.Height, flags);
             ShowWindowAsync(w.Handle, SW_SHOWMAXIMIZED);

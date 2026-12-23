@@ -13,10 +13,11 @@ public sealed class GolfBay(AppSettings settings)
     private static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(45);
 
     private static readonly TimeSpan ScreenWait = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan InputHold = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim _switching = new(1, 1);
-    private CancellationTokenSource? _placement;
+    private CancellationTokenSource? _placement, _settling;
     private TvSide _lastSingle = TvSide.Left;
 
     public AppSettings Settings { get; private set; } = settings;
@@ -64,6 +65,7 @@ public sealed class GolfBay(AppSettings settings)
                 if (now is TvSide.Left or TvSide.Right) _lastSingle = now.Value;
                 var target = next(now, _lastSingle);
                 ApplyKeepingWindows(target);
+                KeepGolfWindowsVisible();
                 return target;
             });
         }
@@ -171,7 +173,8 @@ public sealed class GolfBay(AppSettings settings)
             var placed = new Dictionary<IntPtr, Placement>();
             while (!token.IsCancellationRequested)
             {
-                try { PlaceNewWindows(placed); }
+                // While the screens change, windows are briefly in odd places. Moving them then only makes it worse.
+                try { if (_switching.CurrentCount > 0) PlaceNewWindows(placed); }
                 catch (DisplayException ex) { Log.Write("Arrange: " + ex.Message); }
                 try { await Task.Delay(1000, token); }
                 catch (OperationCanceledException) { return; }
@@ -179,7 +182,11 @@ public sealed class GolfBay(AppSettings settings)
         });
     }
 
-    public void StopArranging() => _placement?.Cancel();
+    public void StopArranging()
+    {
+        _placement?.Cancel();
+        _settling?.Cancel();
+    }
 
     private sealed class Placement
     {
@@ -215,6 +222,41 @@ public sealed class GolfBay(AppSettings settings)
             bool ok = WindowTools.PlaceOn(w, screen.Bounds, maximize: !IsConnector(w.ProcessName));
             Log.Write($"{(ok ? "Placed" : "Could not move (runs as administrator?)")}: {w.ProcessName} \"{w.Title}\" -> {screen.Name} {screen.ConnectorId}");
         }
+    }
+
+    /// <summary>
+    /// Windows can minimise or shrink a program some seconds after the screens changed, so the golf programs are
+    /// watched for a while. Limited, so it cannot fight someone who minimises one on purpose.
+    /// </summary>
+    private void KeepGolfWindowsVisible()
+    {
+        _settling?.Cancel();
+        var token = (_settling = new CancellationTokenSource(SettleTime)).Token;
+        _ = Task.Run(async () =>
+        {
+            var repairs = new Dictionary<IntPtr, int>();
+            while (!token.IsCancellationRequested)
+            {
+                try { await Task.Delay(500, token); }
+                catch (OperationCanceledException) { return; }
+                try
+                {
+                    if (_switching.CurrentCount == 0) continue;
+                    var screens = GetScreens();
+                    foreach (var w in WindowTools.GetAppWindows().Where(w => IsGame(w.ProcessName) || IsProTee(w.ProcessName)))
+                    {
+                        bool minimized = WindowTools.IsMinimized(w);
+                        if (ScreenFor(w.ProcessName, screens) is not { Active: true } screen || (!minimized && WindowTools.IsOn(w, screen.Bounds))) continue;
+                        int count = repairs[w.Handle] = repairs.GetValueOrDefault(w.Handle) + 1;
+                        if (count > 2) continue;
+                        Log.Write($"After switching, {w.ProcessName} was {(minimized ? "minimised" : "on the wrong screen")}; put back");
+                        if (IsGame(w.ProcessName)) WindowTools.Restore(w, maximized: false);
+                        else WindowTools.PlaceOn(w, screen.Bounds);
+                    }
+                }
+                catch (DisplayException ex) { Log.Write("After switching: " + ex.Message); }
+            }
+        });
     }
 
     private static void RestoreGame(AppWindow w)
