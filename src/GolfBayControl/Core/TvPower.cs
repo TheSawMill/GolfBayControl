@@ -17,7 +17,8 @@ public sealed class PowerTv
     public string Mac { get; set; } = "";
 }
 
-public enum PowerResult { AlreadyOn, TurnedOn, Refused, NotFound }
+/// <summary>AlreadyOn means nothing had to change; InputSwitched that it was on but showing something else.</summary>
+public enum PowerResult { AlreadyOn, InputSwitched, TurnedOn, WrongInput, Refused, NotFound }
 
 /// <summary>What a Roku reports about itself.</summary>
 public sealed record RokuInfo(string Serial, string Name, string Model, string Address, string Mac, bool IsTv, bool IsOn, bool AllowsControl)
@@ -65,7 +66,8 @@ public static class TvPower
         IPAddress.TryParse(ip.Trim(), out var address) && address.AddressFamily == AddressFamily.InterNetwork
         && await GetInfoAsync($"{address}:{Port}") is { IsTv: true } tv ? tv : null;
 
-    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime)
+    /// <param name="hdmi">HDMI input to show once the TV is on, or 0 to leave it alone.</param>
+    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime, int hdmi = 0)
     {
         var info = await LocateAsync(tv, wakeTime);
         PowerResult result;
@@ -75,13 +77,37 @@ public static class TvPower
         {
             try
             {
-                using var response = await Http.PostAsync($"http://{info.Address}/keypress/PowerOn", null);
-                result = response.IsSuccessStatusCode ? PowerResult.TurnedOn : PowerResult.Refused;
+                result = await PressAsync(info.Address, "PowerOn") ? PowerResult.TurnedOn : PowerResult.Refused;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { result = PowerResult.NotFound; }
         }
+        if (hdmi > 0 && result is (PowerResult.AlreadyOn or PowerResult.TurnedOn)) result = await ShowInputAsync(info!.Address, hdmi, result);
         Log.Write($"TV power: {tv.Name} -> {result}");
         return result;
+    }
+
+    /// <summary>Switches only if needed, and checks that it worked: a TV that is still starting ignores the first request.</summary>
+    private static async Task<PowerResult> ShowInputAsync(string address, int hdmi, PowerResult power)
+    {
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            try
+            {
+                string active = await Http.GetStringAsync($"http://{address}/query/active-app");
+                if (active.Contains($"\"tvinput.hdmi{hdmi}\"", StringComparison.OrdinalIgnoreCase))
+                    return attempt > 0 && power == PowerResult.AlreadyOn ? PowerResult.InputSwitched : power;
+                if (!await PressAsync(address, $"InputHDMI{hdmi}")) return PowerResult.Refused;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // still starting
+            await Task.Delay(1500);
+        }
+        return PowerResult.WrongInput;
+    }
+
+    private static async Task<bool> PressAsync(string address, string key)
+    {
+        using var response = await Http.PostAsync($"http://{address}/keypress/{key}", null);
+        return response.IsSuccessStatusCode;
     }
 
     private static async Task<RokuInfo?> LocateAsync(PowerTv tv, TimeSpan wakeTime)

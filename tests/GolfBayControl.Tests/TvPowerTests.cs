@@ -17,6 +17,7 @@ public class TvPowerTests
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         public List<string> Requests { get; } = [];
+        public string Input { get; set; } = "home";
         public string Address => _listener.LocalEndpoint.ToString()!;
 
         public FakeTv(string info, string powerStatus)
@@ -34,7 +35,8 @@ public class TvPowerTests
                         string line = Encoding.ASCII.GetString(buffer, 0, n).Split("\r\n")[0];
                         lock (Requests) Requests.Add(line);
                         bool post = line.StartsWith("POST");
-                        string body = post ? "" : info;
+                        if (post && line.Contains("/keypress/InputHDMI")) Input = "tvinput.hdmi" + line.Split("InputHDMI")[1][0];
+                        string body = post ? "" : line.Contains("active-app") ? $"<active-app><app id=\"{Input}\"/></active-app>" : info;
                         await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(
                             $"HTTP/1.1 {(post ? powerStatus : "200 OK")}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
                     }
@@ -56,6 +58,18 @@ public class TvPowerTests
         var result = await TvPower.TurnOnAsync(new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address }, TimeSpan.Zero);
         Assert.Equal(expected, result);
         Assert.Equal(asked, tv.Requests.Any(r => r.StartsWith("POST /keypress/PowerOn ")));
+    }
+
+    [Theory]
+    [InlineData("PowerOn", "home", PowerResult.InputSwitched, true)]
+    [InlineData("PowerOn", "tvinput.hdmi1", PowerResult.AlreadyOn, false)] // already right: not touched
+    [InlineData("Ready", "tvinput.hdmi2", PowerResult.TurnedOn, true)]
+    public async Task ShowsThePcInput(string power, string input, PowerResult expected, bool switched)
+    {
+        using var tv = new FakeTv(Info(power), "200 OK") { Input = input };
+        Assert.Equal(expected, await TvPower.TurnOnAsync(new PowerTv { Serial = "S1", Address = tv.Address }, TimeSpan.Zero, hdmi: 1));
+        Assert.Equal("tvinput.hdmi1", tv.Input);
+        Assert.Equal(switched, tv.Requests.Any(r => r.Contains("InputHDMI1")));
     }
 
     [Fact]

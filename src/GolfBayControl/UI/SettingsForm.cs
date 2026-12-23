@@ -105,13 +105,14 @@ public sealed class SettingsForm : DarkForm
 
     private void ShowPower() => _power.Text = _edit.PowerTvs.Count == 0
         ? "Start Golf Bay does not turn on any TVs."
-        : "Start Golf Bay turns on: " + string.Join(", ", _edit.PowerTvs.Select(t => t.Name));
+        : "Start Golf Bay turns on: " + string.Join(", ", _edit.PowerTvs.Select(t => t.Name)) + (_edit.TvInput > 0 ? $" (HDMI {_edit.TvInput})" : "");
 
     private void ChooseTvs()
     {
-        using var form = new TvPowerForm(_edit.PowerTvs);
+        using var form = new TvPowerForm(_edit.PowerTvs, _edit.TvInput);
         if (form.ShowDialog(this) != DialogResult.OK) return;
         _edit.PowerTvs = form.Selected;
+        _edit.TvInput = form.SelectedInput;
         ShowPower();
     }
 

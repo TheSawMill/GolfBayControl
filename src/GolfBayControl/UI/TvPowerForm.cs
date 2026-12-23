@@ -9,12 +9,14 @@ public sealed class TvPowerForm : DarkForm
     private readonly Label _status;
     private readonly FlatButton _search;
     private readonly TextBox _ip;
+    private readonly ComboBox _input;
     private List<RokuInfo> _found = [];
     private readonly List<PowerTv> _saved;
 
     public List<PowerTv> Selected { get; private set; } = [];
+    public int SelectedInput => _input.SelectedIndex;
 
-    public TvPowerForm(List<PowerTv> saved) : base("TV Power", 600, 390)
+    public TvPowerForm(List<PowerTv> saved, int input) : base("TV Power", 600, 430)
     {
         _saved = saved;
         StartPosition = FormStartPosition.CenterParent;
@@ -31,13 +33,17 @@ public sealed class TvPowerForm : DarkForm
         AddLabel("TV missing? IP address:", 24, 280, 170, 28, 9.5f, color: Theme.Muted);
         _ip = Add(new TextBox { BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.PanelLight, ForeColor = Theme.Text, AccessibleName = "TV IP address" }, 198, 281, 150, 28);
         AddButton("Add", Theme.PanelLight, 358, 278, 80, 30, AddByIp, 9.5f);
-        _search = AddButton("Search Again", Theme.PanelLight, 24, 326, 140, 40, Search);
-        AddButton("OK", Theme.AccentDark, 336, 326, 115, 40, () =>
+        AddLabel("PC is connected to:", 24, 320, 170, 28, 9.5f, color: Theme.Muted);
+        _input = Add(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.PanelLight, ForeColor = Theme.Text, AccessibleName = "TV input" }, 198, 320, 240, 28);
+        _input.Items.AddRange(["Do not change the input", "HDMI 1", "HDMI 2", "HDMI 3", "HDMI 4"]);
+        _input.SelectedIndex = Math.Clamp(input, 0, 4);
+        _search = AddButton("Search Again", Theme.PanelLight, 24, 370, 140, 40, Search);
+        AddButton("OK", Theme.AccentDark, 336, 370, 115, 40, () =>
         {
             Selected = [.. _list.CheckedItems.OfType<Entry>().Select(e => e.Tv)];
             DialogResult = DialogResult.OK;
         });
-        CancelButton = AddButton("Cancel", Theme.PanelLight, 461, 326, 115, 40, Close);
+        CancelButton = AddButton("Cancel", Theme.PanelLight, 461, 370, 115, 40, Close);
         FinishLayout();
         ShowTvs();
     }

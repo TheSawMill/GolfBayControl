@@ -20,6 +20,8 @@ public sealed class AppSettings
     public TvConfig RightTv { get; set; } = new();
     /// <summary>TVs that Start Golf Bay turns on over the network. Not used to tell left from right.</summary>
     public List<PowerTv> PowerTvs { get; set; } = [];
+    /// <summary>HDMI input the PC uses on those TVs. 0 leaves the input alone.</summary>
+    public int TvInput { get; set; } = 1;
     public string ProjectorId { get; set; } = "";
     public string MonitorId { get; set; } = "";
     public string ProTeePath { get; set; } = @"C:\Program Files\ProTee Labs\ProTee Labs.exe";

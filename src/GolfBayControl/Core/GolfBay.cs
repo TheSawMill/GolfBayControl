@@ -88,9 +88,9 @@ public sealed class GolfBay(AppSettings settings)
         try
         {
             if (Settings.PowerTvs.Count > 0) status("Turning on the TVs...");
-            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10))));
+            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10), Settings.TvInput)));
             note = PowerNote(results);
-            await WaitForScreensAsync(justTurnedOn: results.Contains(PowerResult.TurnedOn), status);
+            await WaitForScreensAsync(justTurnedOn: results.Any(r => r is PowerResult.TurnedOn or PowerResult.InputSwitched or PowerResult.WrongInput), status);
 
             status("Starting ProTee Labs and GSPro...");
             await Task.Run(() =>
@@ -113,9 +113,11 @@ public sealed class GolfBay(AppSettings settings)
     public static string PowerNote(IReadOnlyCollection<PowerResult> results)
     {
         static string Tvs(int n) => n == 1 ? "A TV" : $"{n} TVs";
-        int refused = results.Count(r => r == PowerResult.Refused), lost = results.Count(r => r == PowerResult.NotFound);
-        return refused > 0 ? $"{Tvs(refused)} refused to turn on. On the TV, set Control by mobile apps to Enabled."
-            : lost > 0 ? $"{Tvs(lost)} did not answer on the network and may still be off." : "";
+        int refused = results.Count(r => r == PowerResult.Refused), lost = results.Count(r => r == PowerResult.NotFound),
+            wrong = results.Count(r => r == PowerResult.WrongInput);
+        return refused > 0 ? $"{Tvs(refused)} refused the command. On the TV, set Control by mobile apps to Enabled."
+            : lost > 0 ? $"{Tvs(lost)} did not answer on the network and may still be off."
+            : wrong > 0 ? $"{Tvs(wrong)} did not switch to the PC input. Switch with the TV remote." : "";
     }
 
     /// <summary>
