@@ -59,7 +59,7 @@ Open **Settings** and check the four screens.
 
 1. On each TV, turn on **Fast TV Start** in the power settings.
 2. On each TV, set **Settings > System > Advanced system settings > Control by mobile apps** to **Enabled**.
-3. In the app, open **Settings > Choose TVs** and tick the TVs in the bay, then pick the HDMI input the PC uses. Start switches the TVs to it if they show something else. If one is missing, enter its IP address, shown on the TV under **Settings > Network > About**.
+3. In the app, open **Settings > Choose TVs** and tick the TVs in the bay, then pick the HDMI input the PC uses on each of them. Start switches a TV to its input if it shows something else. If one is missing, enter its IP address, shown on the TV under **Settings > Network > About**.
 
 If a TV does not answer, Start opens the golf programs and keeps trying that TV in the background for five minutes.
 

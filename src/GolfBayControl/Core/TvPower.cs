@@ -15,6 +15,8 @@ public sealed class PowerTv
     /// <summary>Last known address and port.</summary>
     public string Address { get; set; } = "";
     public string Mac { get; set; } = "";
+    /// <summary>HDMI input the PC uses on this TV. 0 leaves the input alone.</summary>
+    public int Input { get; set; } = 1;
 }
 
 /// <summary>AlreadyOn means nothing had to change; InputSwitched that it was on but showing something else.</summary>
@@ -23,8 +25,6 @@ public enum PowerResult { AlreadyOn, InputSwitched, TurnedOn, WrongInput, Refuse
 /// <summary>What a Roku reports about itself.</summary>
 public sealed record RokuInfo(string Serial, string Name, string Model, string Address, string Mac, bool IsTv, bool IsOn, bool AllowsControl)
 {
-    public override string ToString() => $"{Name}  ·  S/N {Serial}  ·  {Mac}" + (AllowsControl ? "" : "  (blocked on TV)");
-
     public PowerTv ToPowerTv() => new() { Serial = Serial, Name = Name, Address = Address, Mac = Mac };
 
     public static RokuInfo? Parse(string xml, string address)

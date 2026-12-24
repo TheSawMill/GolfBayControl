@@ -202,6 +202,25 @@ public class TvPowerTests
     }
 
     [Fact]
+    public void RemembersTheInputOfEachTv()
+    {
+        var tvs = new AppSettings { PowerTvs = [new() { Serial = "S1", Input = 3 }, new() { Serial = "S2", Input = 0 }] }.Clone().PowerTvs;
+        Assert.Equal([3, 0], tvs.Select(t => t.Input));
+    }
+
+    [Theory]
+    [InlineData("\"TvInput\":2,", 2)] // saved by 1.6.0 or older: one input for all TVs
+    [InlineData("\"TvInput\":0,", 0)]
+    [InlineData("", 1)]
+    public void KeepsTheInputChosenInOlderVersions(string saved, int expected)
+    {
+        var settings = AppSettings.Parse($"{{{saved}\"PowerTvs\":[{{\"Serial\":\"S1\"}},{{\"Serial\":\"S2\"}}]}}");
+        Assert.Equal([expected, expected], settings.PowerTvs.Select(t => t.Input));
+        settings.PowerTvs[1].Input = 4; // must not be overwritten the next time
+        Assert.Equal([expected, 4], AppSettings.Parse(System.Text.Json.JsonSerializer.Serialize(settings)).PowerTvs.Select(t => t.Input));
+    }
+
+    [Fact]
     public void RemembersTheProjector()
     {
         var copy = new AppSettings { PowerProjector = new() { Name = "P1", Address = 0xDD0011223344, RandomAddress = true } }.Clone().PowerProjector!;

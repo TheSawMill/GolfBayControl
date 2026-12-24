@@ -146,7 +146,7 @@ public sealed class GolfBay(AppSettings settings)
             if (Settings.PowerTvs.Count > 0 || Settings.PowerProjector is not null) status("Turning on the screens...");
             var projector = TurnOnProjectorAsync();
             var tvs = Settings.PowerTvs.ToList();
-            var results = await Task.WhenAll(tvs.Select(tv => TvPower.TurnOnAsync(tv, TvWake, Settings.TvInput, InputHold)));
+            var results = await Task.WhenAll(tvs.Select(tv => TvPower.TurnOnAsync(tv, TvWake, tv.Input, InputHold)));
             if (results.Contains(PowerResult.NotFound)) KeepTryingTvs(tvs, results, projector);
             var projectorResult = await projector;
             note = JoinNotes(PowerNote(results, stillTrying: true), ProjectorNote(projectorResult));
@@ -177,13 +177,12 @@ public sealed class GolfBay(AppSettings settings)
     private void KeepTryingTvs(IReadOnlyList<PowerTv> tvs, PowerResult[] results, Task<ProjectorResult?> projector)
     {
         var token = (_tvRetry = new CancellationTokenSource()).Token;
-        int input = Settings.TvInput;
         _ = Task.Run(async () =>
         {
             try
             {
                 var final = await Task.WhenAll(tvs.Select((tv, i) => results[i] != PowerResult.NotFound ? Task.FromResult(results[i])
-                    : TvPower.KeepTryingAsync(tv, TvRetry, TvWake, input, InputHold, token)));
+                    : TvPower.KeepTryingAsync(tv, TvRetry, TvWake, tv.Input, InputHold, token)));
                 string note = JoinNotes(PowerNote(final), ProjectorNote(await projector));
                 if (token.IsCancellationRequested) return;
                 _finalNote = note; // Start may still be running and return its own note after this

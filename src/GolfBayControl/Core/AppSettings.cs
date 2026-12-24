@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GolfBayControl.Core;
 
@@ -21,8 +22,9 @@ public sealed class AppSettings
     public TvConfig RightTv { get; set; } = new();
     /// <summary>TVs that Start Golf Bay turns on over the network. Not used to tell left from right.</summary>
     public List<PowerTv> PowerTvs { get; set; } = [];
-    /// <summary>HDMI input the PC uses on those TVs. 0 leaves the input alone.</summary>
-    public int TvInput { get; set; } = 1;
+    /// <summary>One input for all TVs, as saved up to version 1.6.0. Now see <see cref="PowerTv.Input"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TvInput { get; set; }
     /// <summary>Projector that Start Golf Bay turns on over Bluetooth, if any.</summary>
     public BluetoothProjector? PowerProjector { get; set; }
     public string ProjectorId { get; set; } = "";
@@ -47,13 +49,24 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+                return Parse(File.ReadAllText(FilePath));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             Log.Write("Settings could not be read, using defaults: " + ex.Message);
         }
         return new AppSettings();
+    }
+
+    public static AppSettings Parse(string json)
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+        if (settings.TvInput is { } shared)
+        {
+            foreach (var tv in settings.PowerTvs) tv.Input = shared;
+            settings.TvInput = null;
+        }
+        return settings;
     }
 
     public void Save()

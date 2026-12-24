@@ -125,10 +125,9 @@ public sealed class SettingsForm : DarkForm
 
     private void ChooseTvs()
     {
-        using var form = new TvPowerForm(_edit.PowerTvs, _edit.TvInput);
+        using var form = new TvPowerForm(_edit.PowerTvs);
         if (form.ShowDialog(this) != DialogResult.OK) return;
         _edit.PowerTvs = form.Selected;
-        _edit.TvInput = form.SelectedInput;
         ShowPower();
     }
 
