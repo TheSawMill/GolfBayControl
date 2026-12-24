@@ -17,13 +17,18 @@ public sealed class GolfBay(AppSettings settings)
     private static readonly TimeSpan ProjectorWait = TimeSpan.FromSeconds(100);
     private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan InputHold = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan TvWake = TimeSpan.FromSeconds(10), TvRetry = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _switching = new(1, 1);
-    private CancellationTokenSource? _placement, _settling, _screensOff;
+    private CancellationTokenSource? _placement, _settling, _screensOff, _tvRetry;
     private TvSide _lastSingle = TvSide.Left;
     private int _deskFailures;
+    private volatile string? _finalNote;
 
     public AppSettings Settings { get; private set; } = settings;
+
+    /// <summary>Raised in the background with a new note for the user (or "") once a missing TV was found or given up on.</summary>
+    public event Action<string>? NoteChanged;
 
     public void Update(AppSettings updated)
     {
@@ -136,11 +141,15 @@ public sealed class GolfBay(AppSettings settings)
         try
         {
             _screensOff?.Cancel();
+            _tvRetry?.Cancel();
+            _finalNote = null;
             if (Settings.PowerTvs.Count > 0 || Settings.PowerProjector is not null) status("Turning on the screens...");
             var projector = TurnOnProjectorAsync();
-            var results = await Task.WhenAll(Settings.PowerTvs.Select(tv => TvPower.TurnOnAsync(tv, TimeSpan.FromSeconds(10), Settings.TvInput, InputHold)));
+            var tvs = Settings.PowerTvs.ToList();
+            var results = await Task.WhenAll(tvs.Select(tv => TvPower.TurnOnAsync(tv, TvWake, Settings.TvInput, InputHold)));
+            if (results.Contains(PowerResult.NotFound)) KeepTryingTvs(tvs, results, projector);
             var projectorResult = await projector;
-            note = string.Join(" ", new[] { PowerNote(results), ProjectorNote(projectorResult) }.Where(n => n != ""));
+            note = JoinNotes(PowerNote(results, stillTrying: true), ProjectorNote(projectorResult));
             bool projectorStarting = projectorResult == ProjectorResult.Accepted;
             await WaitForScreensAsync(justTurnedOn: projectorStarting || results.Any(r => r is PowerResult.TurnedOn or PowerResult.InputSwitched or PowerResult.WrongInput),
                 projectorStarting ? ProjectorWait : ScreenWait, status);
@@ -158,11 +167,33 @@ public sealed class GolfBay(AppSettings settings)
                 Launch(Settings.GsProPath);
             });
         }
-        catch (DisplayException ex) when (note != "") { throw new DisplayException(ex.Message + "\n\n" + note); }
+        catch (DisplayException ex) when ((_finalNote ?? note) is { Length: > 0 } hint) { throw new DisplayException(ex.Message + "\n\n" + hint); }
         finally { _switching.Release(); }
         Arrange();
-        return note;
+        return _finalNote ?? note;
     }
+
+    /// <summary>Looks for missing TVs in the background, so that the programs can start in the meantime.</summary>
+    private void KeepTryingTvs(IReadOnlyList<PowerTv> tvs, PowerResult[] results, Task<ProjectorResult?> projector)
+    {
+        var token = (_tvRetry = new CancellationTokenSource()).Token;
+        int input = Settings.TvInput;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var final = await Task.WhenAll(tvs.Select((tv, i) => results[i] != PowerResult.NotFound ? Task.FromResult(results[i])
+                    : TvPower.KeepTryingAsync(tv, TvRetry, TvWake, input, InputHold, token)));
+                string note = JoinNotes(PowerNote(final), ProjectorNote(await projector));
+                if (token.IsCancellationRequested) return;
+                _finalNote = note; // Start may still be running and return its own note after this
+                NoteChanged?.Invoke(note);
+            }
+            catch (OperationCanceledException) { Log.Write("TV power: stopped trying"); }
+        });
+    }
+
+    private static string JoinNotes(params string[] notes) => string.Join(" ", notes.Where(n => n != ""));
 
     /// <summary>Null if there is nothing to do because it is on already.</summary>
     private async Task<ProjectorResult?> TurnOnProjectorAsync()
@@ -176,6 +207,7 @@ public sealed class GolfBay(AppSettings settings)
     public Task TurnOffScreens()
     {
         _screensOff?.Cancel();
+        _tvRetry?.Cancel(); // or it would turn a TV on again
         var token = (_screensOff = new CancellationTokenSource()).Token;
         var tasks = Settings.PowerTvs.Select(tv => Task.Run(() => TvPower.TurnOffAsync(tv, token))).ToList<Task>();
         if (Settings.PowerProjector is { } projector)
@@ -191,12 +223,13 @@ public sealed class GolfBay(AppSettings settings)
         _ => ""
     };
 
-    public static string PowerNote(IReadOnlyCollection<PowerResult> results)
+    public static string PowerNote(IReadOnlyCollection<PowerResult> results, bool stillTrying = false)
     {
         static string Tvs(int n) => n == 1 ? "A TV" : $"{n} TVs";
         int refused = results.Count(r => r == PowerResult.Refused), lost = results.Count(r => r == PowerResult.NotFound),
             wrong = results.Count(r => r == PowerResult.WrongInput);
         return refused > 0 ? $"{Tvs(refused)} refused the command. On the TV, set Control by mobile apps to Enabled."
+            : lost > 0 && stillTrying ? $"{Tvs(lost)} did not answer yet. Still trying for a few minutes."
             : lost > 0 ? $"{Tvs(lost)} did not answer on the network and may still be off."
             : wrong > 0 ? $"{Tvs(wrong)} did not switch to the PC input. Switch with the TV remote." : "";
     }

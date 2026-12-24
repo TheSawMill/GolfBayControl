@@ -68,10 +68,36 @@ public static class TvPower
 
     /// <param name="hdmi">HDMI input to show once the TV is on, or 0 to leave it alone.</param>
     /// <param name="holdTime">How long to keep a TV that was just turned on at that input, in the background.</param>
-    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime, int hdmi = 0, TimeSpan holdTime = default)
+    public static async Task<PowerResult> TurnOnAsync(PowerTv tv, TimeSpan wakeTime, int hdmi = 0, TimeSpan holdTime = default, CancellationToken cancel = default)
     {
-        var info = await LocateAsync(tv, wakeTime);
+        var info = await LocateAsync(tv, wakeTime, cancel);
+        var result = await TurnOnAsync(tv, info, hdmi, holdTime, cancel);
+        Log.Write($"TV power: {tv.Name} -> {result}");
+        return result;
+    }
+
+    /// <summary>
+    /// Keeps looking for a TV that did not answer, because one that has been off for a long time can take minutes to
+    /// come back on Wi-Fi. Cancelled when the screens are turned off, so it cannot turn a TV on after that.
+    /// </summary>
+    public static async Task<PowerResult> KeepTryingAsync(PowerTv tv, TimeSpan limit, TimeSpan wakeTime, int hdmi, TimeSpan holdTime, CancellationToken cancel)
+    {
+        Log.Write($"TV power: still trying {tv.Name} for up to {limit.TotalMinutes:0} minutes");
+        var start = DateTime.UtcNow;
+        var result = PowerResult.NotFound;
+        do
+        {
+            if (await LocateAsync(tv, wakeTime, cancel) is { } info) result = await TurnOnAsync(tv, info, hdmi, holdTime, cancel);
+        }
+        while (result == PowerResult.NotFound && DateTime.UtcNow - start < limit);
+        Log.Write($"TV power: {tv.Name} -> {result} after trying for {(DateTime.UtcNow - start).TotalSeconds:0} more seconds");
+        return result;
+    }
+
+    private static async Task<PowerResult> TurnOnAsync(PowerTv tv, RokuInfo? info, int hdmi, TimeSpan holdTime, CancellationToken cancel)
+    {
         PowerResult result;
+        cancel.ThrowIfCancellationRequested();
         if (info is null) result = PowerResult.NotFound;
         else if (info.IsOn) result = PowerResult.AlreadyOn;
         else
@@ -85,9 +111,8 @@ public static class TvPower
         if (hdmi > 0 && result is (PowerResult.AlreadyOn or PowerResult.TurnedOn))
         {
             if (result == PowerResult.TurnedOn && holdTime > TimeSpan.Zero) _ = HoldInputAsync(tv.Name, info!.Address, hdmi, holdTime, TimeSpan.FromSeconds(2));
-            result = await ShowInputAsync(info!.Address, hdmi, result);
+            result = await ShowInputAsync(info!.Address, hdmi, result, cancel);
         }
-        Log.Write($"TV power: {tv.Name} -> {result}");
         return result;
     }
 
@@ -113,10 +138,11 @@ public static class TvPower
     }
 
     /// <summary>Switches only if needed, and checks that it worked: a TV that is still starting ignores the first request.</summary>
-    private static async Task<PowerResult> ShowInputAsync(string address, int hdmi, PowerResult power)
+    private static async Task<PowerResult> ShowInputAsync(string address, int hdmi, PowerResult power, CancellationToken cancel)
     {
         for (int attempt = 0; attempt < 8; attempt++)
         {
+            cancel.ThrowIfCancellationRequested(); // an input command could turn a TV on again
             try
             {
                 string active = await Http.GetStringAsync($"http://{address}/query/active-app");
@@ -125,7 +151,7 @@ public static class TvPower
                 if (!await PressAsync(address, $"InputHDMI{hdmi}")) return PowerResult.Refused;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // still starting
-            await Task.Delay(1500);
+            await Task.Delay(1500, cancel);
         }
         return PowerResult.WrongInput;
     }
@@ -171,20 +197,21 @@ public static class TvPower
         return response.IsSuccessStatusCode;
     }
 
-    private static async Task<RokuInfo?> LocateAsync(PowerTv tv, TimeSpan wakeTime)
-    {
-        async Task<RokuInfo?> AtLastAddress() =>
-            tv.Address != "" && await GetInfoAsync(tv.Address) is { } i && i.Serial == tv.Serial ? i : null;
+    /// <summary>What the TV says about itself at its last known address. Null if it does not answer there.</summary>
+    public static async Task<RokuInfo?> AskAsync(PowerTv tv) =>
+        tv.Address != "" && await GetInfoAsync(tv.Address) is { } i && i.Serial == tv.Serial ? i : null;
 
-        if (await AtLastAddress() is { } awake) return awake;
+    private static async Task<RokuInfo?> LocateAsync(PowerTv tv, TimeSpan wakeTime, CancellationToken cancel)
+    {
+        if (await AskAsync(tv) is { } awake) return awake;
 
         // In deep standby the TV only listens for a wake-up packet, then needs a few seconds.
         var deadline = DateTime.UtcNow + wakeTime;
         while (DateTime.UtcNow < deadline)
         {
             await WakeAsync(tv.Mac);
-            if (await AtLastAddress() is { } woken) return woken;
-            await Task.Delay(1000);
+            if (await AskAsync(tv) is { } woken) return woken;
+            await Task.Delay(1000, cancel);
         }
         return (await FindTvsAsync()).FirstOrDefault(i => i.Serial == tv.Serial); // its address may have changed
     }

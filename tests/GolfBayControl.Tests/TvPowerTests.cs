@@ -110,6 +110,59 @@ public class TvPowerTests
         Assert.DoesNotContain(tv.Requests.ToArray(), r => r.StartsWith("POST"));
     }
 
+    /// <summary>The real fault: a TV that was off all night answered only after Start had given up.</summary>
+    [Fact]
+    public async Task KeepsTryingUntilTvAnswers()
+    {
+        using var tv = new FakeTv("", "200 OK");
+        var trying = TvPower.KeepTryingAsync(new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address },
+            TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), 1, TimeSpan.Zero, default);
+        await Task.Delay(500);
+        Assert.False(trying.IsCompleted);
+        tv.Info = TvPowerTests.Info("Ready");
+        Assert.Equal(PowerResult.TurnedOn, await trying.WaitAsync(TimeSpan.FromSeconds(15)));
+        Assert.Equal("tvinput.hdmi1", tv.Input);
+    }
+
+    [Fact]
+    public async Task ShuttingDownStopsTheTrying()
+    {
+        using var tv = new FakeTv("", "200 OK");
+        using var shutDown = new CancellationTokenSource();
+        var trying = TvPower.KeepTryingAsync(new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address },
+            TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), 1, TimeSpan.Zero, shutDown.Token);
+        await Task.Delay(300);
+        shutDown.Cancel();
+        tv.Info = TvPowerTests.Info("Ready");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => trying.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Task.Delay(1200);
+        Assert.DoesNotContain(tv.Requests.ToArray(), r => r.StartsWith("POST"));
+    }
+
+    [Fact]
+    public async Task LogsOnlyWhenTvDropsOffOrReturns()
+    {
+        using var tv = new FakeTv(TvPowerTests.Info("Ready"), "200 OK");
+        var log = new List<string>();
+        var watch = new TvWatch(() => [new PowerTv { Serial = "S1", Name = "Bay TV", Address = tv.Address }], log.Add) { RetryDelay = TimeSpan.Zero };
+        var start = new DateTime(2026, 1, 1, 22, 0, 0);
+
+        await watch.CheckAsync(start);
+        await watch.CheckAsync(start.AddMinutes(5));
+        tv.Info = "";
+        await watch.CheckAsync(start.AddMinutes(10));
+        await watch.CheckAsync(start.AddMinutes(15));
+        tv.Info = TvPowerTests.Info("PowerOn");
+        await watch.CheckAsync(start.AddMinutes(20));
+        await watch.CheckAsync(start.AddMinutes(80));
+
+        Assert.Equal(["TV check: Bay TV answers, in standby",
+            "TV check: Bay TV does not answer (after 10 min reachable)",
+            "TV check: Bay TV answers, on (after 10 min without an answer)",
+            "TV check: paused for 60 min, the PC was probably asleep"], log);
+        Assert.DoesNotContain(tv.Requests.ToArray(), r => r.StartsWith("POST")); // it must never wake a TV
+    }
+
     [Fact]
     public void ReadsDeviceInfo()
     {
@@ -161,7 +214,8 @@ public class TvPowerTests
     {
         Assert.Equal("", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.AlreadyOn]));
         Assert.StartsWith("2 TVs refused", GolfBay.PowerNote([PowerResult.Refused, PowerResult.Refused]));
-        Assert.StartsWith("A TV did not answer", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.NotFound]));
+        Assert.Contains("may still be off", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.NotFound]));
+        Assert.Contains("Still trying", GolfBay.PowerNote([PowerResult.TurnedOn, PowerResult.NotFound], stillTrying: true));
     }
 
     [Theory]

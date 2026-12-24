@@ -45,10 +45,14 @@ internal static class Program
             Log.Write("First-time screen detection failed: " + ex.Message);
         }
 
-        using var form = new MainForm(new GolfBay(settings));
+        var bay = new GolfBay(settings);
+        using var form = new MainForm(bay);
+        using var closing = new CancellationTokenSource();
+        _ = Task.Run(() => new TvWatch(() => bay.Settings.PowerTvs, Log.Write).RunAsync(closing.Token));
         var showWait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => Post(form.ShowMain), null, -1, false);
         var exitWait = ThreadPool.RegisterWaitForSingleObject(exit, (_, _) => Post(form.ExitApp), null, -1, false);
         Application.Run(form);
+        closing.Cancel();
         showWait.Unregister(null);
         exitWait.Unregister(null);
 

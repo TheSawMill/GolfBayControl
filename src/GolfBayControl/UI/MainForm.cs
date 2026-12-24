@@ -61,6 +61,7 @@ public sealed class MainForm : DarkForm
             if (await _bay.KeepDeskLayoutAsync() && !IsDisposed) RefreshScreens();
         };
         SystemEvents.SessionSwitch += OnSessionSwitch;
+        _bay.NoteChanged += OnNoteChanged;
         ShowHotkey();
     }
 
@@ -81,6 +82,12 @@ public sealed class MainForm : DarkForm
     private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
         if (e.Reason == SessionSwitchReason.SessionUnlock && IsHandleCreated) BeginInvoke(_refresh.Start);
+    }
+
+    /// <summary>Comes from the background, possibly while Start is still running, which then shows the note itself.</summary>
+    private void OnNoteChanged(string note)
+    {
+        if (IsHandleCreated) BeginInvoke(() => { _note = note; if (_start.Enabled) RefreshScreens(); });
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -112,7 +119,7 @@ public sealed class MainForm : DarkForm
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { SystemEvents.SessionSwitch -= OnSessionSwitch; _tray?.Dispose(); _refresh.Dispose(); }
+        if (disposing) { SystemEvents.SessionSwitch -= OnSessionSwitch; _bay.NoteChanged -= OnNoteChanged; _tray?.Dispose(); _refresh.Dispose(); }
         base.Dispose(disposing);
     }
 

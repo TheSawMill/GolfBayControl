@@ -61,6 +61,10 @@ Open **Settings** and check the four screens.
 2. On each TV, set **Settings > System > Advanced system settings > Control by mobile apps** to **Enabled**.
 3. In the app, open **Settings > Choose TVs** and tick the TVs in the bay, then pick the HDMI input the PC uses. Start switches the TVs to it if they show something else. If one is missing, enter its IP address, shown on the TV under **Settings > Network > About**.
 
+If a TV does not answer, Start opens the golf programs and keeps trying that TV in the background for five minutes.
+
+While the app is running, it also asks the chosen TVs every five minutes whether they are reachable and writes changes to the log as `TV check`. This never turns a TV on.
+
 This is the only thing the app uses the network for.
 
 ### Turning on the projector
@@ -80,6 +84,7 @@ Without **BT Authorization**, anyone in Bluetooth range can control the projecto
 | --- | --- |
 | "Not found" under the title | Turn that screen on. If it is on, pick it again in Settings |
 | A TV refused to turn on | Set **Control by mobile apps** to **Enabled** on that TV |
+| A TV did not answer | It has dropped off the network. `TV check` lines in the log show when. If both TVs drop at the same time, look at the router: scheduled restarts, or one network name shared by 2.4 and 5 GHz. A separate 2.4 GHz network is the most reliable for TVs |
 | A TV shows the Roku home screen after starting | Start switches it back for the first minute. To avoid it, set the TV to turn on to the PC's HDMI input in its **Settings > System > Power** |
 | The projector did not answer over Bluetooth | Close the Optoma phone app, which can block the connection, and check **Power Mode (Standby)** is **Active** |
 | Screens are mixed up | Turn on both TVs and the projector, then use **Repair Layout** in Settings |
